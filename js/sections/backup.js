@@ -10,24 +10,25 @@ import { applyTheme } from '../ui/theme.js';
 const records = b => Object.values(b.stores).reduce((n, r) => n + r.length, 0);
 const contents = (r, p) => `${plural(r, 'entry', 'entries')}, ${plural(p, 'photo')}`;
 
-// true once saved or shared, false if you closed the share sheet.
+// 'shared' once the share sheet finished, 'closed' if you closed it, or 'downloaded'
+// when there's no share sheet. A download gives no proof the file arrived.
 export async function saveFile(blob, filename) {
   const file = new File([blob], filename, { type: blob.type });
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+    try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'closed'; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  return true;
+  return 'downloaded';
 }
 
 export const BackupPage = () => html`<${Make} /><${Restore} /><${Copies} />`;
 
 function Make() {
   const last = useLive(async () => (await db.get('meta', 'lastBackup'))?.at ?? null, ['meta']);
-  const [secure, setSecure] = useState(true), [a, setA] = useState(''), [b, setB] = useState(''), [made, setMade] = useState(null), [done, setDone] = useState(false);
+  const [secure, setSecure] = useState(true), [a, setA] = useState(''), [b, setB] = useState(''), [made, setMade] = useState(null), [done, setDone] = useState(false), [ask, setAsk] = useState(false);
   useTyping(a || b);
   const make = useAction(async () => {
     if (secure && a.length < 8) throw new UserError('Use at least 8 characters.');
@@ -37,17 +38,22 @@ function Make() {
     setA(''); setB('');
   });
   const save = useAction(async () => {
-    if (!await saveFile(made.blob, made.filename)) return;
-    await db.put('meta', { id: 'lastBackup', at: new Date().toISOString() });
-    setDone(true);
+    const how = await saveFile(made.blob, made.filename);
+    if (how === 'shared') await record();
+    setAsk(how === 'downloaded');
   });
+  const record = async () => { await db.put('meta', { id: 'lastBackup', at: new Date().toISOString() }); setAsk(false); setDone(true); };
+  const confirm = useAction(record);
   return html`<form onSubmit=${e => { e.preventDefault(); make.run(); }}><${Card} title="Back up">
     <${InfoRow} title="Last backup" value=${last === undefined ? '…' : last ? formatMoment(last) : 'Never'} tone=${last === null ? 'warn' : ''} />
     ${made ? html`
       <${Note} tone="good" title=${done ? 'Backup saved' : 'Backup ready'}>${contents(made.records, made.photos)}, ${fileSize(made.blob.size)}<br /><small>${made.filename}</small></${Note}>
-      <${ErrorNote} error=${save.error} />
-      <${Button} kind=${done ? '' : 'main'} icon="save" busy=${save.busy} onClick=${save.run}>${done ? 'Save another copy' : 'Save to Files'}</${Button}>
-      <${Button} onClick=${() => { setMade(null); setDone(false); }}>${done ? 'Done' : 'Cancel'}</${Button}>`
+      <${ErrorNote} error=${save.error ?? confirm.error} />
+      ${ask && html`<${Note} tone="warn" title="Is the file there?" actions=${html`
+        <${Button} kind="small main" busy=${confirm.busy} onClick=${confirm.run}>Yes, it’s there</${Button}>
+        <${Button} kind="small" onClick=${() => setAsk(false)}>No</${Button}>`}>Open the Files app and look in Downloads for the name above. It only counts as a backup once you’ve seen it.</${Note}>`}
+      <${Button} kind=${done || ask ? '' : 'main'} icon="save" busy=${save.busy} onClick=${save.run}>${done ? 'Save another copy' : ask ? 'Try saving again' : 'Save to Files'}</${Button}>
+      <${Button} onClick=${() => { setMade(null); setDone(false); setAsk(false); }}>${done ? 'Done' : 'Cancel'}</${Button}>`
     : html`
       <${Switch} label="Protect with a password" on=${secure} onChange=${setSecure} />
       ${secure ? html`

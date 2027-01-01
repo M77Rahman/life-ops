@@ -19,6 +19,26 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   };
   const it = (name, fn) => t.test(name, async () => { await fresh(); await fn(); });
 
+  await it('words kept from a closing page are put back once, and never over anything newer', async () => {
+    const r = await d.run(async () => {
+      const { db } = app, key = id => `m77-life-ops.unsaved.journal.${id}`, out = {};
+      const keep = (id, did, updatedAt) => localStorage.setItem(key(id), JSON.stringify({ store: 'journal', record: { id, date: id, did, updatedAt } }));
+      await db.open(); await db.put('journal', { id: '2030-01-01', date: '2030-01-01', did: 'newer' }); await db.put('journal', { id: '2030-01-02', date: '2030-01-02', did: 'older' });
+      keep('2030-01-01', 'stale', '2000-01-01T00:00:00Z'); keep('2030-01-02', 'kept', '2999-01-01T00:00:00Z'); keep('2030-01-03', 'new day', '2030-01-01T00:00:00Z');
+      localStorage.setItem(key('broken'), '{oops'); localStorage.setItem('someone-else', 'x');
+      await db.recover(); out.did = (await db.all('journal')).map(x => x.did); out.left = Object.keys(localStorage);
+      const b = await app.buildBackup(); keep('2030-01-01', 'from before the restore', '2999-01-01T00:00:00Z');
+      await app.restoreBackup(await app.readBackup(b.blob)); await db.recover(); out.restored = (await db.get('journal', '2030-01-01')).did;
+      // an update counts each change even when they all start together
+      await Promise.all(Array.from({ length: 30 }, () => db.update('ticks', 't', o => ({ ...o, date: '2030-01-01', item: 'x', value: (o?.value ?? 0) + 1 })))); out.n = (await db.get('ticks', 't')).value;
+      // typing that can't be saved stays kept
+      const real = db.tx; db.tx = async () => { throw new Error('no'); }; await db.putNow('journal', { id: '2030-01-04', date: '2030-01-04', did: 'held' }).catch(() => {}); db.tx = real;
+      db.keepUnsaved(); out.held = JSON.parse(localStorage.getItem(key('2030-01-04'))).record.did; db.forgetAll(); localStorage.removeItem('someone-else');
+      return out;
+    });
+    assert.deepEqual(r, { did: ['newer', 'kept', 'new day'], left: ['someone-else'], restored: 'newer', n: 30, held: 'held' });
+  });
+
   await it('full backup and restore brings back every store and photo exactly', async () => {
     const r = await d.run(async () => {
       const { db } = app; await db.open();
