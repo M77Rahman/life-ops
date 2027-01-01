@@ -73,7 +73,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.tap('Write your vision: who you’re becoming and why.'); await d.type('Vision', 'Fake vision'); await d.tap('Save'); await d.gone('Your vision'); await d.see('Fake vision');
     const salah = p => d.run(p => [...document.querySelectorAll('.salah button')].find(b => b.innerText.startsWith(p)).click(), p);
     await salah('Fajr'); await d.tap('Jamaat'); await d.see('1 of 5'); await salah('Dhuhr'); await d.tap('Missed'); await d.see('Missed'); await d.see('1 of 5');
-    await salah('Dhuhr'); await d.tap('Late'); await d.see('2 of 5'); await salah('Dhuhr'); await d.tap('Clear Dhuhr'); await d.see('1 of 5');
+    await d.tap('Late'); await d.see('2 of 5'); await d.tap('Clear Dhuhr'); await d.see('1 of 5');
     await go('today/habits'); await d.see('New core habit'); await d.type('New core habit', 'Fake habit'); await d.run(() => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Add habit'); b.click(); b.click(); });
     await d.waitFor(() => document.querySelectorAll('button.row').length === 1); await d.type('New core habit', 'FAKE habit'); await d.tap('Add habit'); await d.see('already have'); await d.type('New core habit', '');
     await go('today'); await d.press('Fake habit', 2); await d.press('Career work done'); await d.waitFor(() => document.querySelectorAll('.tick[aria-checked=true]').length === 2);

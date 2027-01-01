@@ -2,7 +2,8 @@ import { html, useState, useEffect, useRef, useLive, useAction, useAutosave, use
 import { Locked } from '../ui/locked.js';
 import { useDay } from '../ui/day.js';
 import { db } from '../core/db.js';
-import { addDays, appDay, isDay, formatDay } from '../core/dates.js';
+import { addDays, isDay, formatDay } from '../core/dates.js';
+import { lifeDay } from '../core/prayer.js';
 import { UserError, plural } from '../core/util.js';
 import { FIELDS, QUESTIONS, hasContent, reflectionsFor, search, preview, planLines } from '../logic/journal.js';
 import { dayName } from '../logic/tasks.js';
@@ -10,7 +11,7 @@ import { dayName } from '../logic/tasks.js';
 const long = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
 
 export function Journal({ page: asked }) {
-  const page = isDay(asked) && asked > appDay() ? undefined : asked; // no entries for days that haven't come
+  const page = isDay(asked) && asked > lifeDay() ? undefined : asked; // no entries for days that haven't come
   const back = page ? { to: 'journal', label: 'Journal' } : { to: 'more', label: 'More' };
   const title = page === 'past' ? 'Past days' : isDay(page) ? formatDay(page) : 'Journal';
   return html`<${Page} title=${title} back=${back}><${Locked} what="Journal">${page === 'past' ? html`<${Past} />` : html`<${Entry} key=${page} date=${page} />`}</${Locked}></${Page}>`;
@@ -80,7 +81,7 @@ function Questions({ now, onClose }) {
     await db.put('settings', { id: 'reflectionQuestions', value: f.q.map(q => q.trim()) }); await close();
   });
   if (!f) return null;
-  return html`<${Sheet} title="Reflection questions" onClose=${close}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
+  return html`<${Sheet} title="Reflection questions" draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <p class="muted">Days you’ve already answered keep their old questions.</p>
     ${f.q.map((q, i) => html`<${Field} key=${i} label=${`Question ${i + 1}`} maxlength="200" value=${q} onInput=${e => draft.set({ q: f.q.map((x, j) => j === i ? e.target.value : x) })} />`)}
     <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}></form></${Sheet}>`;

@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Test harness</title>
 <script type="module">
 // Gives tests direct access to the app's own code. Not part of the app.
-const names = ['db', 'migrate', 'schema', 'safety', 'backup', 'setup', 'photos', 'util', 'vault', 'lock', 'updates'];
+const names = ['db', 'migrate', 'schema', 'safety', 'backup', 'setup', 'photos', 'util', 'vault', 'lock', 'updates', 'dates', 'prayer'];
 const mods = await Promise.all(names.map(n => import(`../../js/core/${n}.js`)));
 window.app = Object.assign({}, ...mods);
 window.fails = async f => { try { await f(); } catch (e) { return e.message || e.name; } return 'no error'; };

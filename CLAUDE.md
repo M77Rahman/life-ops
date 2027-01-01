@@ -17,6 +17,6 @@ Personal life PWA for iPhone, served by GitHub Pages at `/life-ops/`. `SPEC.md` 
 ## Data
 - Migration rule: never edit a shipped step in `js/core/schema.js`; add a new one with a test. Steps rehearse in memory, and a safety copy is saved first. Never add an index to an existing store (WebKit can't retry it after a rollback).
 - App updates and imports never overwrite the user's edits or logged sets.
-- One-per-day records use fixed ids (`date|thing`). Streaks and averages are calculated, never stored. Money is whole pence. Days are local `YYYY-MM-DD` from `dates.js`.
-- Forms call `useTyping(...)` so an update can't reload them.
+- One-per-day records use fixed ids (`date|thing`). Streaks and averages are calculated, never stored. Money is whole pence. Days are local `YYYY-MM-DD` from `dates.js`; "today" is always `lifeDay()` from `prayer.js`.
+- Forms call `useTyping(...)` so an update can't reload them. Pop-ups use `Sheet` with a `draft`, and clear the draft only after the save succeeds.
 - Never write Arabic or religious text from memory: cite a verified source or leave a marked placeholder.

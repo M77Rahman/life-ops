@@ -6,8 +6,9 @@ import { isInstalled } from '../core/storage.js';
 import { addDays, isDay, isTime, formatDay } from '../core/dates.js';
 import { UserError, uid } from '../core/util.js';
 import { topThree, forDay, unfinished, fits, dayName } from '../logic/tasks.js';
-import { timeline, nowNext, lasts, nextDates, countdown, PRAYERS, SALAH, EXTRA } from '../logic/day.js';
+import { timeline, nowNext, lasts, nextDates, countdown, EXTRA } from '../logic/day.js';
 import { hasContent } from '../logic/journal.js';
+import { DayBar, Salah } from './salah-ui.js';
 import { TaskRow, TaskSheet, Unfinished, areasFrom } from './tasks-ui.js';
 
 const back = day => ({ to: day ? `today/${day}` : 'today', label: day ? formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Today' });
@@ -30,13 +31,12 @@ function Day({ day, today }) {
   const [open, setOpen] = useState(undefined);
   const areas = areasFrom(tasks ?? [], targets ?? []);
   return html`<${Page} title=${now ? 'Today' : formatDay(day)} back=${!now && back()}>
-    <div class="between day-bar"><a class="btn small" aria-label="The day before" href=${`#/today/${addDays(day, -1)}`}><${Icon} name="back" /></a><span>${formatDay(day)}</span>
-      ${now ? html`<span class="gap"></span>` : html`<a class="btn small" aria-label="The day after" href=${addDays(day, 1) === today ? '#/today' : `#/today/${addDays(day, 1)}`}><${Icon} name="chevron" /></a>`}</div>
+    <${DayBar} day=${day} today=${today} base="today" />
     ${now && !isInstalled() && html`<${Note} title="Add this to your Home Screen first">In Safari, tap Share, then Add to Home Screen, and open Life Ops from there. The Home Screen app keeps its own data, separate from Safari.</${Note}>`}
     ${now && due && html`<${Note} tone="warn" title="Time to back up" actions=${html`<a class="btn small main" href="#/settings/backup">Back up</a>`}>Your data lives only on this phone. A weekly backup to Files keeps it safe.</${Note}>`}
     ${now && html`<${Vision} /><${NowNext} plan=${plan} day=${day} />`}
     ${now && tasks && html`<${Unfinished} tasks=${unfinished(tasks, day)} today=${day} onOpen=${setOpen} />`}
-    <${Salah} day=${day} />
+    <${Salah} day=${day} today=${today} more=${now && html`<a class="link" href="#/deen">Deen</a>`} />
     <${Habits} day=${day} />
     ${tasks && html`<${TopThree} tasks=${tasks} day=${day} now=${now} onOpen=${setOpen} />`}
     <${Career} day=${day} />
@@ -57,7 +57,7 @@ function VisionSheet({ text, onClose }) {
   const draft = useDraft('vision', { text }), close = async () => { await draft.clear(); onClose(); };
   const save = useAction(async () => { const v = draft.form.text.trim(); if (v) await db.put('settings', { id: 'vision', value: v }); else await db.delete('settings', 'vision'); await close(); });
   if (!draft.form) return null;
-  return html`<${Sheet} title="Your vision" onClose=${close}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
+  return html`<${Sheet} title="Your vision" draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Area} label="Vision" rows=${5} maxlength="5000" value=${draft.form.text} onValue=${v => draft.set({ text: v })} />
     <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}></form></${Sheet}>`;
 }
@@ -68,25 +68,6 @@ function NowNext({ plan, day }) {
   const { now, next } = nowNext(plan.blocks, day, t);
   return html`<section class="now"><div><small>Now</small><b>${now?.title ?? 'Free time'}</b>${now && html`<small>${lasts(now.to - t)} left</small>`}</div>
     ${next && html`<div><small>Next, ${next.start}</small><b>${next.title}</b><small>in ${lasts(next.from - t)}</small></div>`}</section>`;
-}
-
-function Salah({ day }) {
-  const logs = useLive(async () => Object.fromEntries((await db.between('salah', day, day)).map(s => [s.prayer, s])), ['salah'], [day]);
-  const [pick, setPick] = useState(null);
-  const save = useAction(async status => {
-    const p = pick;
-    if (status) await db.update('salah', `${day}|${p}`, old => ({ ...old, date: day, prayer: p, status })); else await db.delete('salah', `${day}|${p}`);
-    setPick(null);
-  });
-  if (!logs) return null;
-  const name = PRAYERS.find(([id]) => id === pick)?.[1], n = PRAYERS.filter(([id]) => logs[id] && logs[id].status !== 'missed').length;
-  return html`<${Card}><div class="between"><h2>Salah</h2><small>${n} of 5</small></div>
-    <div class="salah">${PRAYERS.map(([id, label]) => { const s = logs[id]?.status; return html`
-      <button type="button" class=${s ?? ''} aria-expanded=${pick === id ? 'true' : 'false'} onClick=${() => setPick(pick === id ? null : id)}><span class="dot"><${Icon} name=${s === 'missed' ? 'cross' : s ? 'tick' : ''} /></span>${label}
-        <small>${SALAH.find(([v]) => v === s)?.[1] ?? '–'}</small></button>`; })}</div>
-    ${pick && html`<${Chips} label=${name} value=${logs[pick]?.status} options=${SALAH} onChange=${save.run} />
-      ${logs[pick] && html`<${Button} kind="small" onClick=${() => save.run(null)}>Clear ${name}</${Button}>`}`}
-    <${ErrorNote} error=${save.error} /></${Card}>`;
 }
 
 const coreHabits = async () => (await db.all('habits')).filter(h => h.kind === 'core' && !h.archived).sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
@@ -173,7 +154,7 @@ function HabitSheet({ habit, onClose }) {
   const save = useAction(async () => { const name = draft.form.name.trim(); if (!name) throw new UserError('Give the habit a name.'); await db.update('habits', habit.id, h => h && { ...h, name }); await close(); });
   const stop = useAction(async () => { await db.update('habits', habit.id, h => h && { ...h, archived: true }); await close(); });
   if (!draft.form) return null;
-  return html`<${Sheet} title="Edit habit" onClose=${close}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
+  return html`<${Sheet} title="Edit habit" draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Habit" maxlength="200" value=${draft.form.name} onInput=${e => draft.set({ name: e.target.value })} /><${ErrorNote} error=${save.error ?? stop.error} />
     <${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}><${Button} kind="danger" busy=${stop.busy} onClick=${stop.run}>Stop this habit</${Button}><p class="muted">Days you’ve ticked are kept.</p></form></${Sheet}>`;
 }
@@ -199,8 +180,7 @@ function DateSheet({ date, onClose }) {
   });
   const del = useAction(async () => { if (!sure) { setSure(true); return; } await db.delete('lifeDates', date.id); await close(); });
   if (!f) return null;
-  return html`<${Sheet} title=${date ? 'Edit date' : 'New date'} onClose=${close}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
-    ${draft.restored && html`<${Note}>Picked up where you left off.</${Note}>`}
+  return html`<${Sheet} title=${date ? 'Edit date' : 'New date'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Name" maxlength="200" value=${f.title} onInput=${e => draft.set({ title: e.target.value })} />
     <${Field} label="Date" type="date" value=${f.date} onInput=${e => draft.set({ date: e.target.value })} />
     <${Field} label="Last day, if it’s more than one" type="date" value=${f.endDate ?? ''} onInput=${e => draft.set({ endDate: e.target.value || null })} />
@@ -246,7 +226,7 @@ function BlockEditor({ day, today, saved, templates }) {
     }
     return timeline(blocks, day).map(({ from, to, ...b }) => b);
   };
-  const save = useAction(async () => { const blocks = check(); await draft.clear(); await db.update('dayPlans', day, old => ({ ...old, date: day, templateId: f.templateId, templateName: f.templateName, blocks })); location.hash = day === today ? '#/today' : `#/today/${day}`; });
+  const save = useAction(async () => { const blocks = check(); await db.update('dayPlans', day, old => ({ ...old, date: day, templateId: f.templateId, templateName: f.templateName, blocks })); await draft.clear(); location.hash = day === today ? '#/today' : `#/today/${day}`; });
   if (!f) return null;
   const use = t => { draft.set({ templateId: t.id, templateName: t.name, blocks: t.blocks.map(b => ({ ...b, id: uid() })) }); setSwap(null); };
   const change = (id, patch) => draft.set({ blocks: f.blocks.map(b => b.id === id ? { ...b, ...patch } : b) });
@@ -275,7 +255,7 @@ function TemplateSheet({ check, templates, suggest, onClose, onSaved }) {
     const blocks = check().map(({ id, ...b }) => b);
     onSaved(await db.update('templates', same?.id ?? id, old => ({ kind, ...old, name: name.trim(), blocks })));
   });
-  return html`<${Sheet} title="Save as a template" onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
+  return html`<${Sheet} title="Save as a template" dirty=${name !== suggest || kind !== 'work'} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Template name" maxlength="200" value=${name} onInput=${e => setName(e.target.value)} />
     ${same ? html`<p class="muted">You already have “${same.name}”. Saving replaces its blocks. Days already planned stay as they are.</p>`
       : html`<${Chips} label="Kind of day" value=${kind} options=${[['work', 'Work'], ['off', 'Day off'], ['other', 'Other']]} onChange=${setKind} />`}

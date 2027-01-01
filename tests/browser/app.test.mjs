@@ -29,11 +29,11 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   const active = () => d.waitFor(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
 
   await it('every section and settings page opens, with nothing wider than the screen', async () => {
-    for (const p of ['today', 'today/blocks', 'today/habits', 'today/dates', 'today/ideas', 'today/2020-01-01', 'journal/past', 'journal/2020-01-01', 'plan', 'journal', 'deen', 'body', 'habits', 'routine', 'mind', 'money', 'life', 'review', 'more', 'settings', 'settings/about', 'settings/theme', 'settings/lock', 'settings/backup', 'settings/setup', 'settings/storage', 'nonsense']) {
+    for (const p of ['today', 'today/blocks', 'today/habits', 'today/dates', 'today/ideas', 'today/2020-01-01', 'deen/2020-01-01', 'deen/times', 'deen/makeup', 'deen/quran', 'journal/past', 'journal/2020-01-01', 'plan', 'journal', 'deen', 'body', 'habits', 'routine', 'mind', 'money', 'life', 'review', 'more', 'settings', 'settings/about', 'settings/theme', 'settings/lock', 'settings/backup', 'settings/setup', 'settings/storage', 'nonsense']) {
       await d.run(p => { location.hash = `#/${p}`; }, p);
       await d.waitFor(() => document.querySelector('h1')?.innerText);
       assert.equal(await d.run(() => document.documentElement.scrollWidth <= innerWidth), true, p);
-      const small = await d.run(() => [...document.querySelectorAll('button,a,input:not(.hidden-input,.switch),textarea')].filter(e => e.getBoundingClientRect().height < 44).map(e => e.innerText || e.type));
+      const small = await d.run(() => [...document.querySelectorAll('button,a,input:not(.hidden-input,.switch),textarea,select')].filter(e => e.getBoundingClientRect().height < 44).map(e => e.innerText || e.type));
       assert.deepEqual(small, [], `${p}: too small to tap`);
     }
     await d.run(() => { location.hash = '#/settings/storage'; });

@@ -40,8 +40,7 @@ export function TaskSheet({ task, today, areas, onClose, startDate = today }) {
   const away = useAction(async () => { await db.update('tasks', task.id, t => t && drop(t)); await close(); });
   if (!f) return null;
   const day = [[today, 'Today'], [addDays(today, 1), 'Tomorrow'], [null, 'Someday']];
-  return html`<${Sheet} title=${task ? 'Edit task' : 'New task'} onClose=${close}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
-    ${draft.restored && html`<${Note}>Picked up where you left off.</${Note}>`}
+  return html`<${Sheet} title=${task ? 'Edit task' : 'New task'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Task" value=${f.title} maxlength="200" enterkeyhint="done" onInput=${e => draft.set({ title: e.target.value })} />
     <${Chips} label="When" value=${f.date} options=${day} onChange=${v => draft.set({ date: v })} />
     <${Field} label="Or pick a date" type="date" value=${f.date ?? ''} onInput=${e => draft.set({ date: e.target.value || null })} />

@@ -64,8 +64,7 @@ function TargetSheet({ target, areas, count, monday, onClose }) {
   });
   const stop = useAction(async () => { await db.update('weeklyTargets', target.id, t => t && { ...t, archived: true }); await close(); });
   if (!f) return null;
-  return html`<${Sheet} title=${target ? 'Edit target' : 'New target'} onClose=${close}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
-    ${draft.restored && html`<${Note}>Picked up where you left off.</${Note}>`}
+  return html`<${Sheet} title=${target ? 'Edit target' : 'New target'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Target" value=${f.title} maxlength="200" onInput=${e => draft.set({ title: e.target.value })} />
     <${Field} label="How many a week" inputmode="decimal" value=${f.amount} onInput=${e => draft.set({ amount: e.target.value })} />
     <${Field} label="Counted in" hint="For example times, minutes or pages" maxlength="40" value=${f.unit} onInput=${e => draft.set({ unit: e.target.value })} />
