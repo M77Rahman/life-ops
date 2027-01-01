@@ -46,6 +46,7 @@
 - Quick taps: use `db.update(store, id, fn)`, never a read then a put. For several stores at once, `db.change` inside `db.tx`. Very fast counters use `db.putNow`.
 - Extras add to `score()` in `js/logic/deen.js`, never to `complete()`.
 - Arabic texts: `js/logic/texts.js`, cut by script from published copies (Quran: Madinah mushaf text; hadith: two copies of the sunnah.com text compared, vowels included). Abu Dawud 1905 is used for the Safa dhikr because one copy of Muslim 1218 has a wrong vowel.
+- Source links: ayat matched quran.com letter for letter. sunnah.com blocks automated visits, so its pages were confirmed by web search (title, number and wording). Muslim pages need their letter (596a, 35b).
 - Stage 6: in Ramadan the gym plan changes; use `current(seasons, 'ramadan', day)` in `js/logic/dhikr.js`.
 - Stage 5: urge button on Today, full habits, and a page to manage templates (Today can already save and replace them).
 - Other sections add to the journal through `notes` records `{ date, section, text }`. The journal page shows and searches them.

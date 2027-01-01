@@ -11,7 +11,9 @@ const BOOKS = { bukhari: 'Sahih al-Bukhari', muslim: 'Sahih Muslim', abudawud: '
 // 'bukhari:843' or 'quran:2/255' as a name and a link you can open.
 export function source(ref) {
   const [book, n] = ref.split(':');
-  return book === 'quran' ? { name: `Quran ${n.replace('/', ':')}`, url: `https://quran.com/${n}` } : { name: `${BOOKS[book]} ${n}`, url: `https://sunnah.com/${book}:${n}` };
+  if (book === 'quran') return { name: `Quran ${n.replace('/', ':')}`, url: `https://quran.com/${n}` };
+  // 'bulugh:2/220' is book 2, hadith 220: that page has no single number on the site.
+  return { name: `${BOOKS[book]} ${n.replace('/', ', ')}`, url: n.includes('/') ? `https://sunnah.com/${book}/${n}` : `https://sunnah.com/${book}:${n}` };
 }
 
 export const TEXTS = {

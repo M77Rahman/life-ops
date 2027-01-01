@@ -50,7 +50,7 @@ test('unknown fields are left out with a warning, and can’t sneak in', () => {
 
 test('sw.js lists the current files', () => { execFileSync('node', [new URL('tools/build-sw.mjs', root).pathname, '--check']); });
 // Source links for religious text are the one exception. They open only when tapped.
-const SOURCES = ['https://quran.com/${n}', 'https://sunnah.com/${book}:${n}'];
+const SOURCES = ['https://quran.com/${n}', 'https://sunnah.com/${book}/${n}', 'https://sunnah.com/${book}:${n}'];
 test('the app has no outside addresses in it', () => {
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'js', 'css', 'index.html', 'sw.js', 'vendor/*.js'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
   assert.ok(files.length > 25);

@@ -1,5 +1,5 @@
 // Made by tools/build-sw.mjs. Don't edit sw.js by hand.
-const VERSION = '26a382c188fc';
+const VERSION = 'edab4b2ca250';
 const PREFIX = 'm77-life-ops-app-'; // other sites share this address, so only touch our own caches
 const CACHE = PREFIX + VERSION;
 const FILES = {
@@ -29,11 +29,11 @@ const FILES = {
   'js/core/zip.js': 'sha256-376TLSXAFEcvMk9JV4h7YhBEL39+KZEZ8HZgfcPcyKc=',
   'js/logic/day.js': 'sha256-9mFVOdTz8JK0BqphXVgEEUgANeFUYsWrxyTh5Yy4sMw=',
   'js/logic/deen.js': 'sha256-M7w8viM3297HqnuuWh3JJWdC7ra5HLJr23AKIX5ygLU=',
-  'js/logic/dhikr.js': 'sha256-j+iO6x0XLJCV1qurqgVeqQw37qiZpXe/tHa3iJSSz7Y=',
+  'js/logic/dhikr.js': 'sha256-4uOYGYdSNWkouwNeNWzPIlZpvydmPksBOvm1m2cKUms=',
   'js/logic/hifz.js': 'sha256-o6bE2OacOogGHIjaSy3lkcsZl0Fkpcn41cIl0tYEIqI=',
   'js/logic/journal.js': 'sha256-2OmkvpZ0AHUZCP+zStJrPrA6NxSe0+bzdvG1knnrxf4=',
   'js/logic/tasks.js': 'sha256-BcQNLgLS6rJei8j+PU/7dPaMGHueO3IiRveqcqkmnPQ=',
-  'js/logic/texts.js': 'sha256-aE169bbWHASFGZAXEaOYUXE/8vvQOtJZgAYFRHbKCHQ=',
+  'js/logic/texts.js': 'sha256-9uT9a9kYSoPQsHJLp0h+rT5mbjX9qUHdwIcMULJ0/Nk=',
   'js/sections/backup.js': 'sha256-eVm0rSztS/ftaTLqjU+ga7+cfjyD9D5xO3uh7va3Efc=',
   'js/sections/deen.js': 'sha256-N5laJi4mE+7QKzLSLYklDNxfsQ84CPjvzCJTI9PvXhw=',
   'js/sections/dhikr.js': 'sha256-8CyWzU0eKwfRU5504WR7ALASwaIaf7RB+hu0MbJVk9w=',

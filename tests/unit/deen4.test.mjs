@@ -23,9 +23,10 @@ test('no Arabic text has changed since it was checked against its source', () =>
 });
 test('every Arabic text has a source link, and everything cited is a real reference', () => {
   const refs = [...Object.values(TEXTS).map(t => t.from), ...SETS.flatMap(s => s.items.flatMap(i => i.from)), ...[...SUNNAHS].map(s => s.from), ...[...RITUALS, ...DUAS].flatMap(x => x.from)];
-  for (const r of refs) { const s = source(r); assert.match(s.url, /^https:\/\/(quran\.com\/\d+(\/\d+(-\d+)?)?|sunnah\.com\/[a-z]+:\d+[a-z]?)$/, r); assert.doesNotMatch(s.name, /undefined/, r); }
+  for (const r of refs) { const s = source(r); assert.match(s.url, /^https:\/\/(quran\.com\/\d+(\/\d+(-\d+)?)?|sunnah\.com\/[a-z]+(:\d+[a-z]?|\/\d+\/\d+))$/, r); assert.doesNotMatch(s.name, /undefined/, r); }
   for (const s of SETS) for (const i of s.items) for (const t of i.text) assert.ok(TEXTS[t], `${s.id} ${i.id} ${t}`);
   for (const d of DUAS) assert.ok(TEXTS[d.text], d.id);
+  for (const s of SETS) for (const i of s.items) assert.ok(i.from.length, `${s.id} ${i.id} has no source for doing it`);
 });
 test('Arabic is only in texts.js, so none can slip in without a source', () => {
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'js', 'index.html', 'tests', 'docs'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(f => /\.(js|mjs|html|md)$/.test(f));
