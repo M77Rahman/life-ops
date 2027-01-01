@@ -59,6 +59,7 @@ Keep it in Files on your phone. Never put it in this repo. Everything below is m
 | `seasons.kind` | `ramadan`, `umrah` |
 | gym `sets.kind` | `ramp`, `warmup`, `top`, `backoff`, `work`. `lastToFailure: true` means reps left is ignored on the last set |
 | gym `step` | `fixed` (uses `stepKg`), `smallest` (next plate up), `none` |
+| gym `minimum` | the 40-minute version. Leave `sets` out to do the same sets as the full session |
 | gym `blocks.kind` | `reset`, `build`, `deload`, `test`. `changes` can swap an exercise (`swapTo`) or its `sets` |
 
 ## Importing twice

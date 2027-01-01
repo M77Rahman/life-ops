@@ -5,8 +5,9 @@ import { isDay, isTime, localTime, formatDay, addDays } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { at } from '../logic/day.js';
-import { BORED, RESULTS, PLACES, TRIGGERS, TIMER, isDaily, clean, timeLeft, clock, openUrge, suggest, resisted } from '../logic/habits.js';
+import { BORED, RESULTS, PLACES, TRIGGERS, TIMER, isDaily, clean, timeLeft, clock, openUrge, suggest, needsHabit, resisted } from '../logic/habits.js';
 import { useIdeas } from './ideas.js';
+const intoView = el => el?.scrollIntoView({ block: 'center' });
 
 const breaking = habits => habits.filter(h => !isDaily(h) && !h.archived);
 const begin = async habit => {
@@ -39,7 +40,12 @@ function Ride({ urge, data, onDone }) {
   const [u, setU] = useState(urge), now = useNow(1000), left = timeLeft(u, now), auto = useAutosave(v => db.putNow('urges', v)), mine = breaking(data.habits), h = mine.find(x => x.id === u.habitId);
   const vision = useLive(async () => (await db.get('settings', 'vision'))?.value ?? '', ['settings']), ideas = useIdeas('boredomMenu', BORED), [turn, setTurn] = useState(0);
   const set = patch => setU(v => { const n = { ...v, ...patch }; auto.change(n); return n; });
-  const end = useAction(async result => { auto.flush(); await db.putNow('urges', { ...u, result, endedAt: new Date().toISOString() }); onDone(u.id); });
+  const [ask, setAsk] = useState(false);
+  // Giving in needs to say to what, so it asks there and then. One tap answers it.
+  const end = useAction(async (result, habitId = u.habitId) => {
+    if (needsHabit(data.habits, { result, habitId })) { setAsk(true); return; }
+    auto.flush(); await db.putNow('urges', { ...u, habitId, result, endedAt: new Date().toISOString() }); onDone(u.id);
+  });
   const drop = useAction(async () => { auto.flush(); await db.delete('urges', u.id); location.hash = '#/today'; });
   const quick = ideas?.filter(i => i.minutes === 5) ?? [], idea = quick[turn % quick.length];
   return html`<section class="timer" role="timer" aria-label=${left ? `${clock(left)} left` : 'Ten minutes done'}><b>${clock(left)}</b><span>${left ? 'Wait this out. Decide when it ends.' : 'Ten minutes done. How is it now?'}</span><div class="bar"><div style=${{ width: `${(1 - left / TIMER) * 100}%` }}></div></div></section>
@@ -48,7 +54,8 @@ function Ride({ urge, data, onDone }) {
     <${Card} title="Do this instead">${h && html`<p class="swap">${h.replacement || html`<span class="muted">No swap for this yet. Add one later under Replacement pairs.</span>`}</p>`}
       ${idea && html`<p class="idea">${idea.text}</p>`}<div class="pair">${quick.length > 1 ? html`<${Button} kind="small" onClick=${() => setTurn(turn + 1)}>Another idea</${Button}>` : html`<span></span>`}<a class="btn small" href="#/habits/bored">Boredom menu</a></div></${Card}>
     <${Card} title="Log it"><small>Started at ${localTime(new Date(u.startedAt))}</small><${Details} f=${u} set=${set} urges=${data.urges} /></${Card}>
-    <${Card} title="How did it end?"><div class="stack">${RESULTS.map(([v, t]) => html`<${Button} key=${v} kind=${v === 'gave' ? '' : 'main'} busy=${end.busy} onClick=${() => end.run(v)}>${t}</${Button}>`)}</div><${ErrorNote} error=${end.error ?? drop.error} /></${Card}>
+    <${Card} title="How did it end?"><div class="stack">${RESULTS.map(([v, t]) => html`<${Button} key=${v} kind=${v === 'gave' ? '' : 'main'} busy=${end.busy} onClick=${() => end.run(v)}>${t}</${Button}>`)}</div>
+      ${ask && html`<div role="alert" ref=${intoView}><${Chips} label="Which one did you give in to?" value=${null} options=${mine.map(x => [x.id, x.name])} onChange=${v => end.run('gave', v)} /></div>`}<${ErrorNote} error=${end.error ?? drop.error} /></${Card}>
     <${Button} onClick=${drop.run} busy=${drop.busy}>Started by mistake</${Button}>`;
 }
 
@@ -86,6 +93,7 @@ export function UrgeSheet({ urge, slip, data, today, onClose }) {
     if (!isDay(f.date) || f.date > lifeDay()) throw new UserError('Choose today or an earlier day.');
     if (!isTime(f.time)) throw new UserError('Choose a time.');
     if (!f.result) throw new UserError('Choose how it ended.');
+    if (needsHabit(data.habits, f)) throw new UserError('Choose the habit you gave in to.');
     // Before 03:00 is still the night of that day. An untouched time keeps its exact moment.
     const same = urge && urge.date === f.date && localTime(new Date(urge.startedAt)) === f.time, startedAt = same ? urge.startedAt : at(f.time < '03:00' ? addDays(f.date, 1) : f.date, f.time).toISOString();
     await db.update('urges', f.id, old => ({ ...old, date: f.date, startedAt, habitId: f.habitId, place: f.place.trim(), trigger: f.trigger.trim(), strength: f.strength, result: f.result })); await close();
@@ -94,7 +102,7 @@ export function UrgeSheet({ urge, slip, data, today, onClose }) {
   if (!f) return null;
   return html`<${Sheet} title=${urge ? 'Edit' : slip ? 'Log a slip' : 'Log an urge'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <div class="pair"><${Field} label="Day" type="date" value=${f.date} onInput=${e => draft.set({ date: e.target.value })} /><${Field} label="Time" type="time" value=${f.time} onInput=${e => draft.set({ time: e.target.value })} /></div>
-    ${habits.length > 0 && html`<${Chips} label="Habit" value=${f.habitId} options=${habits.map(h => [h.id, h.name])} onChange=${v => draft.set({ habitId: v === f.habitId ? null : v })} />`}
+    ${habits.length > 0 && html`<${Chips} label=${f.result === 'gave' ? 'Habit you gave in to' : 'Habit'} value=${f.habitId} options=${habits.map(h => [h.id, h.name])} onChange=${v => draft.set({ habitId: v === f.habitId ? null : v })} />`}
     <${Details} f=${f} set=${draft.set} urges=${data.urges} /><${Chips} label="How did it end?" value=${f.result} options=${RESULTS} onChange=${v => draft.set({ result: v })} />
     <${ErrorNote} error=${save.error ?? del.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>
     ${urge && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>${sure ? 'Tap again to delete' : 'Delete'}</${Button}>`}</form></${Sheet}>`;

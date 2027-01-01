@@ -10,6 +10,7 @@ import { Journal } from './sections/journal.js';
 import { Deen } from './sections/deen.js';
 import { Habits } from './sections/habits.js';
 import { Routine } from './sections/routine.js';
+import { Body } from './sections/body.js';
 import { saveFile } from './sections/backup.js';
 import { db, openExisting } from './core/db.js';
 import { DB_NAME } from './core/schema.js';
@@ -42,6 +43,7 @@ function View({ route: [id, page, sub] }) {
   if (id === 'deen') return html`<${Deen} page=${page} sub=${sub} key=${page} />`;
   if (id === 'habits') return html`<${Habits} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
   if (id === 'routine') return html`<${Routine} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
+  if (id === 'body') return html`<${Body} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
   if (id === 'settings') return html`<${Settings} page=${page} key=${page} />`;
   const s = SECTIONS.find(s => s.id === id);
   if (!s) return html`<${More} />`;
@@ -66,7 +68,7 @@ function Cover({ on }) {
 
 function App() {
   const route = useRoute(), id = route[0], tab = TABS.includes(id) ? id : 'more';
-  const isPrivate = SECTIONS.find(s => s.id === id)?.locked || (id === 'settings' && route[1] === 'backup');
+  const isPrivate = SECTIONS.find(s => s.id === id)?.locked || (id === 'settings' && route[1] === 'backup') || (id === 'body' && route[1] === 'photos');
   return html`<div class="strip"></div><${View} route=${route} key=${id} />
     <nav class="tabs" aria-label="Sections">${[...SECTIONS.filter(s => TABS.includes(s.id)), { id: 'more', title: 'More' }].map(s => html`
       <a href=${`#/${s.id}`} aria-current=${s.id === tab ? 'page' : undefined}><${Icon} name=${s.id} />${s.title}</a>`)}</nav>

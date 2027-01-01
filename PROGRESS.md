@@ -6,9 +6,9 @@
 | 2 Today, Plan, Journal | Live, phone check passed |
 | 3 Salah, Quran, prayer times | Live, phone check passed |
 | 4 Hifz, dhikr, Ramadan, Umrah | Live, phone check passed |
-| 5 Habits, urge button, Routine | Built and tested. Waiting for the phone check |
-| 6 Body | Next |
-| 7 Mind | |
+| 5 Habits, urge button, Routine | Live. Phone problems are reported as they're found |
+| 6 Body | Built and tested. Waiting for the phone check |
+| 7 Mind | Next |
 | 8 Money, CSV import | |
 | 9 Life | |
 | 10 Sunday review, trends | |
@@ -33,10 +33,18 @@
 - A make-up fast points at the missed day it covers, so what's owed is worked out.
 - Ramadan: taraweeh starts the night before the first fast. Khatm pages are the ones logged under Quran.
 - Umrah: light revision is the 5 weakest pages. The 40 days start the day after returning. Prayer times stay London's (`prayer.js` has no Makkah times), and the Umrah page says so.
-- Gym: squat goes up 2.5 kg; reps left is ignored on sets taken to failure; each session has a 40-minute version; snack tick reads "no unplanned snacks".
+- Gym plan: `js/logic/gym-plan.js` is the user's plan, row by row. Don't add or change exercises or targets. It reaches the phone only when they tap "Add" or "Use the app's copy".
+- Gym queue: next is the session done least in this block. A finished one counts on the day it started. Sessions keep a copy of what they asked for, so plan edits never change them.
+- Gym weights: up 2.5 kg (or the next weight up, where the plan gives no step) when every working set hits the top of its range with at least 1 left, or the last goes to failure. Reps left is ignored on sets taken to failure. Three sessions without beating the best: take 10% off.
+- Deload (weeks 6 and 12) halves working sets, 3 becoming 2. Week 12 also has one clean set of 8 on bench, squat and pull-up. Deloads never count as "last time" for an increase.
+- Ramadan: short versions, 3 a week, weights held, block paused. Week 7 starts the day after and runs to the end of a full training week. Ramadan after week 7 carries on with the week it cut short.
+- Calories: the target starts at maintenance - 500 and then only changes when a review is tapped. A review needs 14 days and at least 4 weights in each of the two 7-day averages. Ramadan shows maintenance and the next review is 2 weeks after it.
+- Body photos are shrunk to 1600 px JPEGs, kept in `photos`, and deleted only when nothing else uses them.
+- The stretch is one tick (`stretch`) shared by Body, Today and the night checklist. The running timer and rest timer live in `meta`, so they survive closing the app. No sound: iOS won't play one in the background.
+- Snack tick reads "no unplanned snacks". Vitamin D shows from October to March.
 - Wake-up: a template's "must be up by" wins over sunrise. On late Isha nights the checklist and sleep time both move later with Isha.
-- Habit runs count days done. One miss doesn't end a run; two in a row do. "Holds for 2 weeks" = 14 done days without missing twice running. Each habit that ever holds opens one more place, for good.
-- Clean days count finished days only. Only an urge that ended in "I gave in" is a slip, and best and total survive it. Quit habits count from the quit date.
+- Habit runs count days done. One miss doesn't end a run; two in a row do. "Holds for 2 weeks" = 12 of the last 14 days done, never two misses in a row. That saves `heldOn` on the habit, which keeps its extra place open for good.
+- Clean days count finished days only. Only an urge that ended in "I gave in" is a slip, and it must name a habit if there are any to name. Best and total survive it. Quit habits count from the quit date.
 - Promises kept = ticks over the last 7 finished days, core and started new habits (`promises` in `js/logic/habits.js`, for the Sunday review).
 - Screen Time: the first 7 days from the first log are the baseline. The target drops 30 minutes at week 2, then every 2 weeks, until under 2 hours.
 - Sleep is kept under the day you wake, as real moments, so clock changes give real hours. A second tap never moves a logged time.
@@ -52,7 +60,6 @@
 - Extras add to `score()` in `js/logic/deen.js`, never to `complete()`.
 - Arabic texts: `js/logic/texts.js`, cut by script from published copies (Quran: Madinah mushaf text; hadith: two copies of the sunnah.com text compared, vowels included). Abu Dawud 1905 is used for the Safa dhikr because one copy of Muslim 1218 has a wrong vowel.
 - Source links: ayat matched quran.com letter for letter. sunnah.com blocks automated visits, so its pages were confirmed by web search (title, number and wording). Muslim pages need their letter (596a, 35b).
-- Stage 6: in Ramadan the gym plan changes; use `current(seasons, 'ramadan', day)` in `js/logic/dhikr.js`.
 - The Help page's iPhone Shortcuts steps couldn't be tried here. Correct them if the phone check finds different wording.
 - The `habitChanges` and `boredomMenu` stores are unused: runs are worked out from ticks, and the menu is a setting.
 - Other sections add to the journal through `notes` records `{ date, section, text }`. The journal page shows and searches them.

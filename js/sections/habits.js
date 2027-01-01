@@ -1,10 +1,10 @@
-import { html, useState, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Area, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
+import { html, useState, useEffect, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Area, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
 import { useDay } from '../ui/day.js';
 import { db, req } from '../core/db.js';
 import { addDays, isDay, mondayOf, formatDay } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
 import { UserError, uid, plural } from '../core/util.js';
-import { KIND, HOLD, BORED, isDaily, lawsFor, tickItem, doneDays, spans, wasOn, going, waiting, turnOn, turnOff, run, slots, promises, clean, cleanFrom } from '../logic/habits.js';
+import { KIND, HOLD, BORED, isDaily, lawsFor, tickItem, doneDays, spans, wasOn, going, waiting, turnOn, turnOff, run, slots, justHeld, promises, clean, cleanFrom } from '../logic/habits.js';
 import { UrgeButton, Urge, Urges, UrgeRow, UrgeSheet } from './urge.js';
 import { ScreenTime } from './screen-time.js';
 import { IdeaList } from './ideas.js';
@@ -15,11 +15,17 @@ const LENGTHS = [[5, '5 min', '5 minutes'], [30, '30 min', '30 minutes'], [60, '
 const short = { weekday: 'short', day: 'numeric', month: 'short' };
 const byStart = (a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id);
 
-export const useHabits = () => useLive(async () => {
-  const [habits, ticks, urges] = await Promise.all([db.all('habits'), db.all('ticks'), db.all('urges')]);
-  return { habits: habits.sort(byStart), done: doneDays(ticks), urges };
-}, ['habits', 'ticks', 'urges']);
+export function useHabits() {
+  const data = useLive(async () => {
+    const [habits, ticks, urges] = await Promise.all([db.all('habits'), db.all('ticks'), db.all('urges')]);
+    return { habits: habits.sort(byStart), done: doneDays(ticks), urges };
+  }, ['habits', 'ticks', 'urges']);
+  // The day a habit first holds is noted, so the place it opened never closes.
+  useEffect(() => { const day = lifeDay(); if (data) for (const h of justHeld(data.habits, data.done, day)) db.update('habits', h.id, x => x && !x.heldOn ? { ...x, heldOn: day } : null).catch(console.error); }, [data]);
+  return data;
+}
 const tickHabit = (day, id, on) => db.update('ticks', `${day}|${tickItem(id)}`, old => ({ ...old, date: day, item: tickItem(id), value: on ? 1 : 0 }));
+const holdText = r => r.days ? `${r.recent} of ${r.days < HOLD ? plural(r.days, 'day') : `the last ${HOLD} days`}, ${r.left} to go` : `${plural(r.left, 'day')} to go`;
 const missedText = (r, h) => `${r.missed === 1 ? 'Missed yesterday. Don’t miss twice' : `Missed ${r.missed} days running. Start again today`}${h.easy ? `: ${h.easy}` : '.'}`;
 
 export function Habits({ page, sub, from }) {
@@ -36,13 +42,13 @@ function Main({ data, today }) {
   const live = habits.filter(h => !h.archived), core = live.filter(h => h.kind === 'core'), fresh = live.filter(h => h.kind === 'good' && going(h)), later = live.filter(waiting), bad = live.filter(h => !isDaily(h)), off = habits.filter(h => h.archived);
   const room = slots(habits, done, today), p = promises(habits, done, today), start = useAction(id => startHabit(id, done, today));
   const row = h => { const r = run(h, done.get(h.id), today), on = !!done.get(h.id)?.has(today); return html`<${Tick} key=${h.id} label=${h.name} on=${on} onChange=${v => go(tickHabit(today, h.id, v))} onOpen=${() => { location.hash = `#/habits/habit/${h.id}`; }}
-    detail=${!on && r.missed ? html`<span class="warn-text">${missedText(r, h)}</span>` : h.kind === 'good' && !r.held ? `${r.run} of ${HOLD} days` : `Run of ${plural(r.run, 'day')}${r.best > r.run ? `, best ${r.best}` : ''}`} />`; };
+    detail=${!on && r.missed ? html`<span class="warn-text">${missedText(r, h)}</span>` : h.kind === 'good' && !r.held ? holdText(r) : `Run of ${plural(r.run, 'day')}${r.best > r.run ? `, best ${r.best}` : ''}`} />`; };
   return html`<${UrgeButton} />
     ${p.due > 0 && html`<${Card}><div class="between"><h2>Promises kept</h2><span class="score">${p.percent}%</span></div><p class="muted">${p.kept} of ${p.due} over the last 7 finished days</p></${Card}>`}
     <${ErrorNote} error=${error ?? start.error} />
     ${core.length > 0 && html`<${Card} title="Core habits"><div>${core.map(row)}</div></${Card}>`}
     <${Card}><div class="between"><h2>New habits</h2><small>${room.on} of ${room.total} places used</small></div>
-      <p class="muted">${room.closest ? `A new place opens when one holds for 2 weeks. ${room.closest.name} has ${plural(room.closest.left, 'day')} to go. Missing twice in a row starts the count again.` : room.on ? 'Every habit here has held for 2 weeks.' : 'Start with up to 3. A new place opens when one holds for 2 weeks.'}</p>
+      <p class="muted">${room.on && !room.closest ? 'Every habit here has held for 2 weeks.' : `${room.on ? '' : 'Start with up to 3. '}A new place opens when one holds for 2 weeks: 12 of the last 14 days done, never two misses in a row.${room.closest ? ` ${room.closest.name} has ${plural(room.closest.left, 'day')} to go.` : ''}`}</p>
       ${fresh.length > 0 && html`<div>${fresh.map(row)}</div>`}
       ${later.length > 0 && html`<div><p class="label">Waiting</p>${later.map(h => html`<div class="row" key=${h.id}><a class="row-text link-text" href=${`#/habits/habit/${h.id}`}>${h.name}</a><${Button} kind=${`small ${room.free ? 'main' : ''}`} disabled=${!room.free} onClick=${() => start.run(h.id)}>Start</${Button}></div>`)}</div>`}</${Card}>
     ${bad.length > 0 && html`<${Card} class="rows"><h2 class="row-title">Breaking</h2>${bad.map(h => html`<a class="row" key=${h.id} href=${`#/habits/habit/${h.id}`}><span class="row-text"><b>${h.name}</b><small>${h.replacement ? `Instead: ${h.replacement}` : 'No swap yet'}</small></span><span class="value good">${cleanText(clean(h, urges, today))}</span><${Icon} name="chevron" /></a>`)}</${Card}>`}
@@ -100,7 +106,7 @@ function One({ h, data, today }) {
 function Record({ h, done = new Set(), today }) {
   const r = run(h, done, today), from = addDays(mondayOf(today), -21), { go, error } = useWrites();
   return html`<${Card}><div class="week three">${[['Run', r.run], ['Best', r.best], ['Total', r.total]].map(([t, n]) => html`<div key=${t}><b>${n}</b><small>${t}</small></div>`)}</div>
-      <p class="muted">${h.kind === 'good' && !r.held ? `${plural(HOLD - r.run, 'day')} to go until this holds for 2 weeks. ` : ''}A run counts days done and ends if you miss two in a row.</p></${Card}>
+      <p class="muted">${h.kind === 'good' ? r.held ? 'This has held for 2 weeks, so the place it opened stays open. ' : `${holdText(r)} until it holds for 2 weeks: 12 of the last 14 days, never two misses in a row. ` : ''}A run counts days done and ends if you miss two in a row.</p></${Card}>
     <${Card} title="Last 4 weeks"><div class="pages days">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => html`<small key=${i} aria-hidden="true">${d}</small>`)}${Array.from({ length: 28 }, (_, i) => addDays(from, i)).map(d => {
       const yes = done.has(d), on = wasOn(h, done, d), state = yes ? 'strong' : d > today ? 'later' : on && d < today ? 'weak' : d === today ? 'known' : 'later';
       return html`<button type="button" key=${d} class=${state} disabled=${d > today} aria-pressed=${yes ? 'true' : 'false'} aria-label=${`${formatDay(d, short)}, ${yes ? 'done' : on && d < today ? 'missed' : 'not done'}`} onClick=${() => go(tickHabit(d, h.id, !yes))}>${Number(d.slice(8))}</button>`; })}</div>
