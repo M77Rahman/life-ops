@@ -11,7 +11,7 @@ import { TRAITS, source } from '../../js/logic/texts.js';
 import * as m from '../../js/logic/mind.js';
 
 const root = new URL('../../', import.meta.url);
-const MARKS = { generous: '41a1fc1512d4c86e', patient: '076fa67dd7c13717', cheerful: '56b8c4d8fcd8bd4b', helpful: '349ebb16385324cc', forgiving: '778c0fdc1d843b5e', speech: '90788461c024e64a', brave: '1ce5e7be4528ac2c', steady: '716107db6a551792', merciful: '6d7860ba71b62a10', calm: '1fa22df724159442', clear: '4d6bd789c31e7317', humble: '1ee8b665d85764be', content: '3c0eba47dc0bd768', thankful: '5b09f15e2a768399' };
+const MARKS = { generous: '41a1fc1512d4c86e', patient: '076fa67dd7c13717', cheerful: '56b8c4d8fcd8bd4b', helpful: '349ebb16385324cc', forgiving: '778c0fdc1d843b5e', speech: '90788461c024e64a', brave: '1ce5e7be4528ac2c', steady: '716107db6a551792', merciful: '6d7860ba71b62a10', calm: '1fa22df724159442', clear: '4d6bd789c31e7317', humble: 'f930c3716d0348c6', content: '3c0eba47dc0bd768', thankful: '5b09f15e2a768399' };
 const rate = (month, pillar, rating = 5) => ({ id: m.ratingId(month, pillar), month, pillar, rating, evidence: 'Fake evidence' });
 const full = (month, n = 7) => m.PILLARS.slice(0, n).map(p => rate(month, p.id));
 const freeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
@@ -33,7 +33,9 @@ test('months: names, the last day, leap years and going back past January', () =
   for (const bad of ['2030-13', '2030-00', '2030-1', 'none', undefined]) assert.equal(m.isMonth(bad), false);
 });
 test('which month to rate: the last 3 days of it, or the 2 weeks after if it was missed', () => {
-  assert.equal(m.monthDue([], '2030-03-09'), '2030-03'); // the very first can be any day
+  // No ratings yet: the first 2 weeks ask for the month just gone, and after that for this one.
+  for (const [today, due] of [['2030-03-01', '2030-02'], ['2030-03-14', '2030-02'], ['2030-03-15', '2030-03'], ['2030-03-31', '2030-03'], ['2030-01-05', '2029-12'], ['2028-03-14', '2028-02']]) assert.equal(m.monthDue([], today), due, `first ever, ${today}`);
+  assert.equal(m.monthDue(full('2030-02', 1), '2030-03-03'), '2030-02'); assert.equal(m.monthDue(full('2030-02'), '2030-03-03'), null); // one done: still that month. All seven: nothing until the end of March
   const feb = full('2030-02');
   for (const [today, due] of [['2030-03-01', null], ['2030-03-28', null], ['2030-03-29', '2030-03'], ['2030-03-31', '2030-03'], ['2030-04-01', '2030-03'], ['2030-04-14', '2030-03'], ['2030-04-15', null], ['2030-04-27', null], ['2030-04-28', '2030-04']]) assert.equal(m.monthDue(feb, today), due, today);
   assert.equal(m.monthDue([...feb, ...full('2030-03', 3)], '2030-03-05'), '2030-03'); // started, so it asks until the seven are done
@@ -169,6 +171,7 @@ test('call buttons dial the right thing, and only accept something that can be a
 // ---- weekly trait ----
 test('no trait text has changed since it was checked against its source, and each has a link', () => {
   assert.deepEqual(Object.fromEntries(TRAITS.map(t => [t.id, createHash('sha256').update(t.text).digest('hex').slice(0, 16)])), MARKS);
+  const h = TRAITS.find(t => t.id === 'humble'); assert.match(h.lead, /^Anas .*group of boys and greeted them first/); assert.ok(!/\bhe\b|boys/.test(h.text)); // the quote is only what Anas said about the Prophet
   for (const t of TRAITS) { assert.match(source(t.from).url, /^https:\/\/sunnah\.com\/(bukhari|tirmidhi):\d+$/, t.id); assert.ok(t.name && t.by && t.idea, t.id); }
 });
 test('a new trait every Monday, all of them before any comes round again, and the one you chose wins', () => {

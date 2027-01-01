@@ -38,7 +38,7 @@ export const TEXTS = {
 // The weekly trait in Mind: reports of how the Prophet lived, in the English translation on
 // sunnah.com. Cut by script from two published copies that match word for word, except a
 // closing quote mark or full stop where a copy drops it. '…' marks where something is left out.
-// Names and ideas are this app's own words. Fingerprints are in tests/unit/mind.test.mjs.
+// Names, ideas and `lead` (who is speaking, where the quote alone wouldn't say) are this app's own words. Fingerprints are in tests/unit/mind.test.mjs.
 export const TRAITS = [
   { id: 'generous', name: 'Generous', from: 'bukhari:6034', by: 'Jabir', text: "Never was the Prophet (ﷺ) asked for a thing to be given for which his answer was 'no'.", idea: 'Say yes to one thing you’d normally put off giving.' },
   { id: 'patient', name: 'Patient with people', from: 'bukhari:6038', by: 'Anas', text: "I served the Prophet (ﷺ) for ten years, and he never said to me, \"Uf\" (a minor harsh word denoting impatience) and never blamed me by saying, \"Why did you do so or why didn't you do so?\"", idea: 'When someone gets something wrong, help first and say nothing about blame.' },
@@ -51,7 +51,7 @@ export const TRAITS = [
   { id: 'merciful', name: 'Merciful', from: 'bukhari:5997', by: 'Abu Huraira', text: "Allah's Messenger (ﷺ) kissed Al-Hasan bin `Ali … Al-Aqra said, \"I have ten children and I have never kissed anyone of them,\" Allah's Messenger (ﷺ) cast a look at him and said, \"Whoever is not merciful to others will not be treated mercifully.\"", idea: 'Show a child, or someone weaker than you, some warmth.' },
   { id: 'calm', name: 'Calm when pushed', from: 'bukhari:3149', by: 'Anas', text: "… a bedouin came upon the Prophet (ﷺ) and pulled his garment so violently that I could recognize the impress of the hem of the garment on his shoulder, caused by the violence of his pull. … The Prophet (ﷺ) turned to him and smiled, and ordered that a gift be given to him.", idea: 'When someone is rude, pause, then answer kindly.' },
   { id: 'clear', name: 'Clear when speaking', from: 'bukhari:3567', by: 'Aisha', text: "The Prophet (ﷺ) used to talk so clearly that if somebody wanted to count the number of his words, he could do so.", idea: 'Speak slowly, and finish one point before the next.' },
-  { id: 'humble', name: 'Humble', from: 'bukhari:6247', by: 'Anas', text: "… he passed by a group of boys and greeted them and said, \"The Prophet (ﷺ) used to do so.\"", idea: 'Greet someone people usually walk past.' },
+  { id: 'humble', name: 'Humble', from: 'bukhari:6247', by: 'Anas', lead: 'Anas walked past a group of boys and greeted them first. Then he said:', text: "The Prophet (ﷺ) used to do so.", idea: 'Greet someone people usually walk past.' },
   { id: 'content', name: 'Easy to please', from: 'bukhari:5409', by: 'Abu Huraira', text: "The Prophet (ﷺ) never criticized any food (he was invited to) but he used to eat if he liked the food, and leave it if he disliked it.", idea: 'Don’t complain about any food this week.' },
   { id: 'thankful', name: 'Thankful', from: 'bukhari:4837', by: 'Aisha', text: "The Prophet (ﷺ) used to offer prayer at night (for such a long time) that his feet used to crack. I said, \"O Allah's Messenger (ﷺ)! Why do you do it since Allah has forgiven you your faults of the past and those to follow?\" He said, \"Shouldn't I love to be a thankful slave (of Allah)?\"", idea: 'Thank Allah for one particular thing every night.' },
 ];

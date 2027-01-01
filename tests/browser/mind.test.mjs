@@ -36,7 +36,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
 
   // ---- pillars ----
   await it('pillars: no number without evidence, one save moves on to the next, and a half-done one is kept', async today => {
-    const now = month(today), name = called(now); await go('mind/pillars', 'Seven pillars'); await d.see('0 of 7 rated'); await d.tap(`Rate ${name}`); await d.see(`Knowledge, ${name}`); await d.see('Even on bad days');
+    const now = month(today), name = called(now); await toMonth(now); await d.see('0 of 7 rated'); await d.tap(`Rate ${name}`); await d.see(`Knowledge, ${name}`); await d.see('Even on bad days');
     assert.equal(await d.run(() => document.querySelectorAll('.sheet [aria-pressed=true]').length), 0);
     await inSheet('Save, then Focus'); await d.see('Choose a number from 1 to 10'); await d.press('6 of 10'); await inSheet('Save, then Focus'); await d.see('Write what shows it'); await d.type('What shows it?', '   '); await inSheet('Save, then Focus'); await sleep(200); assert.deepEqual(await rows(d, 'pillarRatings'), []);
     await d.type('What shows it?', 'Fake evidence one'); await twice('Save, then Focus'); await d.see(`Focus, ${name}`); assert.deepEqual((await rows(d, 'pillarRatings')).map(r => [r.id, r.rating, r.evidence]), [[`${now}|knowledge`, 6, 'Fake evidence one']]);
@@ -45,6 +45,9 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await go('mind', 'Mind'); await d.see(`${name} is rated`); assert.ok(!(await d.text()).includes('Fake evidence')); await go('today', 'Today'); assert.ok(!(await d.text()).includes('left to rate'));
   });
 
+  if (engine === 'chromium') await it('pillars: the very first rating is for the month before, until the 15th', async () => {
+    await d.p.clock.install({ time: new Date('2031-01-14T12:00:00Z') }); await open('mind/pillars'); await d.see('December 2030'); await d.see('Rate December'); await d.p.clock.setSystemTime(new Date('2031-01-15T12:00:00Z')); await open('mind/pillars'); await d.see('January 2031'); await d.see('Rate January');
+  });
   await it('pillars: the chart, last month’s evidence, editing and clearing one', async today => {
     const now = month(today), last = month(today, -1), old = month(today, -2); await seed(d, { pillarRatings: [...rated(old, 3), ...rated(last, 5), { ...rated(now, 6)[1] }] }); await go('mind/pillars', 'Seven pillars'); await d.see(`Up 1 from ${called(last)}`); await d.see(`Not rated yet. ${called(last)}: 5`);
     await starts('Focus'); await d.see('6 of 10'); await d.see(`What showed it in ${called(last)}`); await d.see('Fake focus evidence'); assert.deepEqual(await d.run(() => [document.querySelectorAll('.chart .mark:not(.on)').length, [...document.querySelectorAll('.chart .grid-line')].length]), [3, 3]);
@@ -152,7 +155,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   // ---- trait and kind act ----
   await it('weekly trait: a checked text with its source, a note that’s kept, and another if you choose it', async today => {
     const t = await d.run(async day => { const { TRAITS, source } = await import('./js/logic/texts.js'), { weekTrait } = await import('./js/logic/mind.js'), { mondayOf } = await import('./js/core/dates.js'), x = weekTrait(TRAITS, [], mondayOf(day)); return { ...x, url: source(x.from).url, monday: mondayOf(day), other: TRAITS.find(o => o.id !== x.id) }; }, today), id = `${t.monday}|trait`;
-    await d.see(t.name); const shown = await d.run(() => { const q = document.querySelector('blockquote'), a = q.parentElement.querySelector('.source'); return [q.innerText, a.href, a.target]; }); assert.deepEqual(shown, [t.text, t.url, '_blank']); await d.see(`Told by ${t.by}`);
+    await d.see(t.name); const shown = await d.run(() => { const q = document.querySelector('blockquote'), a = q.parentElement.querySelector('.source'); return [q.innerText, a.href, a.target]; }); assert.deepEqual(shown, [t.text, t.url, '_blank']); await d.see(`Told by ${t.by}`); await seed(d, { weeklyFocus: [{ id, date: t.monday, focusId: 'humble', note: '' }] }); await d.see('In this app’s words: Anas walked past'); assert.ok(!(await d.run(() => document.querySelector('blockquote').innerText)).includes('Anas')); await seed(d, { weeklyFocus: [{ id, date: t.monday, focusId: t.id, note: '' }] }); await d.see(t.name);
     await d.type('How I’ll live it', 'Fake plan'); await d.reload(); await d.waitFor(() => [...document.querySelectorAll('textarea')].some(x => x.value === 'Fake plan'), null, 'the note after closing at once'); assert.deepEqual([(await has('weeklyFocus', id)).focusId, (await has('weeklyFocus', id)).date], [t.id, t.monday]);
     await d.tap('Change'); await d.see('A new one each Monday'); await d.waitFor(n => { const c = [...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.innerText === n), b = c?.querySelector('button'); b?.click(); return !!b; }, t.other.name); await has('weeklyFocus', id, w => w.focusId === t.other.id && w.note === 'Fake plan'); await go('mind', 'Mind'); await d.see(t.other.text);
     await seed(d, { weeklyFocus: [{ id: `${plus(t.monday, -7)}|trait`, date: plus(t.monday, -7), focusId: t.id, note: 'Fake older note' }] }); await go('mind/trait', 'Weekly trait'); await d.see('Fake older note'); await go('deen/sunnah', 'Sunnah of the week'); await sleep(200); assert.ok(!/Earlier weeks/.test(await d.text())); // the Sunnah list keeps its own weeks

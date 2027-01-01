@@ -57,7 +57,7 @@ export function MindNow({ today }) {
 
 // ---- the week's trait, from the Prophet's life ----
 const useWeeks = () => useLive(() => db.all('weeklyFocus'), ['weeklyFocus']);
-const Report = ({ t }) => html`<blockquote>${t.text}</blockquote><${Sources} refs=${[t.from]} label=${`Told by ${t.by}`} />`;
+const Report = ({ t }) => html`${t.lead && html`<p><span class="muted">In this app’s words:</span> ${t.lead}</p>`}<blockquote>${t.text}</blockquote><${Sources} refs=${[t.from]} label=${`Told by ${t.by}`} />`;
 function TraitCard({ today }) {
   const weeks = useWeeks(), monday = mondayOf(today), t = weeks && weekTrait(TRAITS, weeks, monday);
   return t && html`<${Card}><div class="between"><small>This week, from the Prophet’s life</small><a class="link" href="#/mind/trait">Change</a></div><h2>${t.name}</h2><${Report} t=${t} /><${LiveIt} key=${`${monday}|${t.id}`} monday=${monday} t=${t} /></${Card}>`;

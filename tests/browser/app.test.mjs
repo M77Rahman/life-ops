@@ -29,7 +29,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   const active = () => d.waitFor(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
 
   await it('every section and settings page opens, with nothing wider than the screen', async () => {
-    for (const p of ['today', 'today/blocks', 'today/habits', 'today/dates', 'today/ideas', 'today/2020-01-01', 'habits', 'habits/habit/none', 'habits/urge', 'habits/urges', 'habits/swaps', 'habits/scorecard', 'habits/screen-time', 'habits/bored', 'habits/help', 'routine', 'routine/checklist', 'routine/checklist/edit', 'routine/templates', 'routine/template/new', 'routine/sleep', 'routine/times', 'body/gym/none', 'body/lift/bench', 'body/plan', 'body/plan/push', 'body/old', 'body/history', 'body/weight', 'body/calories', 'body/food', 'body/food/2020-01-01', 'body/food/edit', 'body/waist', 'body/photos', 'body/performance', 'body/stretch', 'mind', 'mind/pillars', 'mind/pillar/knowledge', 'mind/pillar/discipline', 'mind/pillar/none', 'mind/deep', 'mind/learning', 'mind/library', 'mind/book/none', 'mind/decisions', 'mind/decision/none', 'mind/setbacks', 'mind/struggling', 'mind/struggles', 'mind/trait', 'deen/2020-01-01', 'deen/times', 'deen/makeup', 'deen/quran', 'deen/hifz', 'deen/hifz/para-30', 'deen/hifz/teacher', 'deen/hifz/order', 'deen/hifz/2020-01-01', 'deen/dhikr/fajr', 'deen/dhikr/morning', 'deen/dhikr/any', 'deen/dhikr/sleep', 'deen/sunnah', 'deen/knowledge', 'deen/fasting', 'deen/ramadan', 'deen/umrah', 'journal/past', 'journal/2020-01-01', 'plan', 'journal', 'deen', 'body', 'habits', 'routine', 'mind', 'money', 'life', 'review', 'more', 'settings', 'settings/about', 'settings/theme', 'settings/lock', 'settings/backup', 'settings/setup', 'settings/storage', 'nonsense']) {
+    for (const p of ['today', 'today/blocks', 'today/habits', 'today/dates', 'today/ideas', 'today/2020-01-01', 'habits', 'habits/habit/none', 'habits/urge', 'habits/urges', 'habits/swaps', 'habits/scorecard', 'habits/screen-time', 'habits/bored', 'habits/help', 'routine', 'routine/checklist', 'routine/checklist/edit', 'routine/templates', 'routine/template/new', 'routine/sleep', 'routine/times', 'body/gym/none', 'body/lift/bench', 'body/plan', 'body/plan/push', 'body/old', 'body/history', 'body/weight', 'body/calories', 'body/food', 'body/food/2020-01-01', 'body/food/edit', 'body/waist', 'body/photos', 'body/performance', 'body/stretch', 'mind', 'mind/pillars', 'mind/pillar/knowledge', 'mind/pillar/discipline', 'mind/pillar/none', 'mind/deep', 'mind/learning', 'mind/library', 'mind/book/none', 'mind/decisions', 'mind/decision/none', 'mind/setbacks', 'mind/struggling', 'mind/struggles', 'mind/trait', 'deen/2020-01-01', 'deen/times', 'deen/makeup', 'deen/quran', 'deen/hifz', 'deen/hifz/para-30', 'deen/hifz/teacher', 'deen/hifz/order', 'deen/hifz/2020-01-01', 'deen/dhikr/fajr', 'deen/dhikr/morning', 'deen/dhikr/any', 'deen/dhikr/sleep', 'deen/sunnah', 'deen/knowledge', 'deen/fasting', 'deen/ramadan', 'deen/umrah', 'journal/past', 'journal/2020-01-01', 'plan', 'journal', 'deen', 'body', 'habits', 'routine', 'mind', 'money', 'money/spending', 'money/sort', 'money/review', 'money/budgets', 'money/bills', 'money/import', 'money/words', 'money/savings', 'money/net-worth', 'money/family', 'money/cars', 'money/car/none', 'money/zakat', 'money/none', 'life', 'review', 'more', 'settings', 'settings/about', 'settings/theme', 'settings/lock', 'settings/backup', 'settings/setup', 'settings/storage', 'nonsense']) {
       await d.run(p => { location.hash = `#/${p}`; }, p);
       await d.waitFor(() => document.querySelector('h1')?.innerText);
       assert.equal(await d.run(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); return document.documentElement.scrollWidth <= innerWidth; }), true, p);
@@ -38,6 +38,11 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     }
     await d.run(() => { location.hash = '#/settings/storage'; });
     await d.waitFor(() => /Protected storage\s+(Granted|Not granted|Not supported)/.test(document.body.innerText));
+  });
+
+  await it('big amounts stay on one line', async () => {
+    await d.run(async () => { const { db } = await import('./js/core/db.js'), { lifeDay } = await import('./js/core/prayer.js'), t = { date: lifeDay(), text: '', categoryId: 'fun', sorted: true, from: null }; await db.put('transactions', { ...t, id: 'a', amount: -1234567, kind: 'spend' }); await db.put('transactions', { ...t, id: 'b', amount: 12345678, kind: 'income' }); });
+    await open('#/money/spending'); await d.see('12,345.67'); const tall = await d.run(() => [...document.querySelectorAll('.sum3 b')].map(b => b.getBoundingClientRect()).map(r => [Math.round(r.height), r.right <= innerWidth])); assert.equal(tall.length, 3); assert.ok(tall.every(([h, fits]) => h < 32 && fits), JSON.stringify(tall)); assert.equal(await d.run(() => document.documentElement.scrollWidth <= innerWidth), true);
   });
 
   await it('works with the server switched off, and keeps what was typed', async () => {
@@ -102,7 +107,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     const code = await d.run(() => document.querySelector('.code').innerText);
     await d.tap('I’ve saved it'); await d.tap('Done'); await d.see('Lock now');
     await open('#/money'); // closing the app locks it
-    await d.see('Enter your passcode'); assert.ok(!(await d.text()).includes('stage 8'));
+    await d.see('Enter your passcode'); assert.ok(!(await d.text()).includes('Add a spend'));
     for (const p of ['journal', 'review', 'settings/backup', 'settings/lock']) { await d.run(p => { location.hash = `#/${p}`; }, p); await d.see('Locked'); }
     for (let i = 0; i < 5; i++) { await d.type('Passcode', '1111'); await d.tap('Unlock'); await d.see('Wrong passcode.'); await d.waitFor(() => !document.querySelector('[aria-busy]')); await d.type('Passcode', ''); }
     await open('#/money'); // closing the app doesn't reset the wait
@@ -113,7 +118,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.see('Save your recovery code');
     assert.notEqual(await d.run(() => document.querySelector('.code').innerText), code);
     await d.tap('I’ve saved it'); await d.tap('Done');
-    await open('#/money'); await d.type('Passcode', '1357'); await d.tap('Unlock'); await d.see('stage 8');
+    await open('#/money'); await d.type('Passcode', '1357'); await d.tap('Unlock'); await d.see('Add a spend');
     await d.run(() => { location.hash = '#/settings/lock'; }); await d.tap('Turn off passcode'); await d.type('Current passcode', '1357'); await d.tap('Turn off');
     await d.see('Set a passcode');
   });

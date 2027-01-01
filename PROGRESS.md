@@ -8,9 +8,9 @@
 | 4 Hifz, dhikr, Ramadan, Umrah | Live, phone check passed |
 | 5 Habits, urge button, Routine | Live. Phone problems are reported as they're found |
 | 6 Body | Live. Phone problems are reported as they're found |
-| 7 Mind | Built and tested. Waiting for the phone check |
-| 8 Money, CSV import | Next |
-| 9 Life | |
+| 7 Mind | Live. Phone problems are reported as they're found |
+| 8 Money, CSV import | Built and tested. Waiting for the phone check |
+| 9 Life | Next |
 | 10 Sunday review, trends | |
 
 ## Decisions
@@ -47,12 +47,20 @@
 - Clean days count finished days only. Only an urge that ended in "I gave in" is a slip, and it must name a habit if there are any to name. Best and total survive it. Quit habits count from the quit date.
 - Promises kept = ticks over the last 7 finished days, core and started new habits (`promises` in `js/logic/habits.js`, for the Sunday review).
 - Pillar ratings are written only by the rating form in `js/sections/pillars.js`, always with evidence. A test fails if anything else touches that store. A new month starts blank. Discipline shows the month's promises kept (`promisesIn`) next to the form, never as a rating.
-- Which month to rate: the last 3 days of a month, or the first 14 days of the next if it was missed. Any month can be rated by hand.
+- Which month to rate: the last 3 days of a month, or the first 14 days of the next if it was missed. With no ratings at all it's the same in the first 14 days, then the current month. Any month can be rated by hand.
 - Learning and deep work share `focusSessions`. A deep session counts towards the 4 to 5 a week at 90 minutes or more; shorter ones only add time. A running one has `minutes: null` and is worked out from the clock, so closing the app changes nothing. It belongs to the day it started.
 - Deen knowledge sessions don't count towards the 30 minutes of learning.
 - A decision's follow-up day is worked out (date + 30), never stored. Learning, decisions, follow-ups, setbacks and struggles also write a journal note with a fixed id.
 - Passcode in Mind: ratings, decisions, setbacks and earlier entries. "I'm struggling" and its call buttons are never locked, but hide anything already written until unlocked.
-- Weekly traits: 14 hadith texts in `js/logic/texts.js`, the same word for word in two published copies, numbers confirmed on sunnah.com by web search. The "idea" lines are ours. They rotate every Monday; a chosen one is saved in `weeklyFocus` as `monday|trait` (the Sunnah list uses the plain date).
+- Weekly traits: 14 hadith texts in `js/logic/texts.js`, the same word for word in two published copies, numbers confirmed on sunnah.com by web search. The "idea" lines are ours, and so is the lead-in on Humble (`lead`), which the screen marks as the app's own words. They rotate every Monday; a chosen one is saved in `weeklyFocus` as `monday|trait` (the Sunnah list uses the plain date).
+- Money: `transactions` is the one list everything reads. Out is negative. Kinds: spend (money in of this kind is a refund), income, transfer, car, ignored. Transfers and car money are never spending or income.
+- Bank files: the layout is remembered per bank and per set of column names (`csvLayouts`), names only, never a line from the file. Duplicates are counted, not just looked up, by the bank's own date, amount and text (`from`), so edits don't bring a line back and two identical lines on one day both stay. Deleting a bank line marks it ignored. The plan is worked out again inside the save, so a double tap adds nothing twice.
+- A bank line joins a spend added by hand if the amount is the same and it's up to 5 days after (or 1 before). Opposite amounts in two own accounts within 3 days are a transfer. Lines not sorted yet count as spending or income until they are.
+- Dates in bank files are day first. 04/25 is refused, never swapped. More than 2 decimals round to the nearest penny, halves away from zero.
+- Saved (against the target) = pots, investments, things owned and unsold cars at what the user paid, less what partners put in. Not bank accounts, not debts. Net worth takes off debts and car shares owed.
+- A budget lasts until changed, from that month on. Bills on the 31st use the last day of short months.
+- Zakat: the user ticks what counts; only accounts and savings start ticked. Always shown as an estimate to confirm with a scholar. A nisab older than 30 days is flagged.
+- Money on Today is a link and counts only, never a name or amount, because Money is behind the passcode.
 - Screen Time: the first 7 days from the first log are the baseline. The target drops 30 minutes at week 2, then every 2 weeks, until under 2 hours.
 - Sleep is kept under the day you wake, as real moments, so clock changes give real hours. A second tap never moves a logged time.
 - Using a template copies its blocks and wake times into the day, so editing a template never changes a planned day.
@@ -70,5 +78,6 @@
 - The Help page's iPhone Shortcuts steps couldn't be tried here. Correct them if the phone check finds different wording.
 - The `habitChanges` and `boredomMenu` stores are unused: runs are worked out from ticks, and the menu is a setting.
 - Other sections add to the journal through `notes` records `{ date, section, text }`. The journal page shows and searches them.
-- Stage 8 needs the header row only of each bank's CSV from the user.
+- The CSV layouts in the tests are guesses at common ones. The user matches the columns on first import, so nothing in the app depends on a bank's exact names.
+- The `giving` store is unused: family giving is spending in the `family` category with a `person`.
 - WebKit findings, both handled in `js/core/db.js`: anything left unfinished by a closing page can block the next page's storage (so `leave()` cancels it), and a rolled-back index can't be added again.

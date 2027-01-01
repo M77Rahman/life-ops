@@ -192,3 +192,12 @@ details > summary { font-weight: 600; min-height: 44px; display: flex; align-ite
 blockquote { padding-left: 14px; border-left: 3px solid var(--accent); }
 .spark { flex: none; width: 64px; height: 28px; } .anchors b { color: var(--text); }
 .card > .save-state:empty { display: none; } .row .score { min-width: 30px; text-align: right; }
+
+.stat { display: grid; align-content: start; gap: 2px; border: 0; text-align: left; } .stat > * { margin: 0 !important; } .stat b { font: 700 26px/1.2 var(--round); font-variant-numeric: tabular-nums; } .stat small { line-height: 1.3; }
+.spend > div { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 0 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg); font: 700 34px/1 var(--round); } .spend > div:focus-within { border-color: var(--accent); } .spend label { font: 600 19px/1.3 var(--round); }
+.spend input { flex: 1; min-width: 0; width: 100%; height: 64px; border: 0; background: none; font: inherit; font-variant-numeric: tabular-nums; outline: 0; -webkit-appearance: none; appearance: none; } .spend input::placeholder { color: var(--muted); opacity: .6; }
+.sums { display: grid; gap: 6px; } .sums > div { display: flex; justify-content: space-between; gap: 12px; } .sums dt { color: var(--muted); } .sums dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.bar.over > span { background: var(--bad); } .page > .bar { display: block; margin-top: -6px; } .snap { display: block; } .snap summary { justify-content: space-between; color: inherit; font-weight: 500; } .snap[open] { padding-bottom: 14px; } button.row:disabled { cursor: default; opacity: 1; color: inherit; } .row[aria-pressed=true] b { color: var(--accent); }
+.saved { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 500; }
+span.bar { display: block; }
+.week.three.sum3 b { font-size: 18px; white-space: nowrap; }

@@ -29,13 +29,14 @@ export const nextPillar = (ratings, month, pillar) => { const at = PILLARS.findI
 export const history = (ratings, pillar) => ratings.filter(r => r.pillar === pillar).sort((a, b) => a.month.localeCompare(b.month));
 export const before = (ratings, pillar, month) => history(ratings, pillar).filter(r => r.month < month).at(-1) ?? null;
 
-// Which month to rate now, or null. Your first ratings can be any day. After that it asks in
-// the last 3 days of a month, and for the first 2 weeks of the next if you missed them. Once
-// you've started a month, it asks until the seven are done.
+// Which month to rate now, or null. It asks in the last 3 days of a month, and for the first 2
+// weeks of the next if you missed them. Your very first ratings can be any day: in those 2 weeks
+// they're for the month just gone, as the starting point. Once you've started a month, it asks
+// until the seven are done.
 export const ASK_BEFORE = 3, ASK_AFTER = 14;
 export function monthDue(ratings, today) {
   const now = monthOf(today), last = addMonths(now, -1), left = unrated(ratings, now).length;
-  if (!ratings.length) return now;
+  if (!ratings.length) return Number(today.slice(8)) <= ASK_AFTER ? last : now;
   if (Number(today.slice(8)) <= ASK_AFTER && unrated(ratings, last).length && ratings.some(r => r.month <= last)) return last;
   return left && (left < PILLARS.length || daysBetween(today, lastOf(now)) < ASK_BEFORE) ? now : null;
 }
