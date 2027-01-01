@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Test harness</title>
+<script type="module">
+// Gives tests direct access to the app's own code. Not part of the app.
+const names = ['db', 'migrate', 'schema', 'safety', 'backup', 'setup', 'photos', 'util', 'vault', 'lock', 'updates'];
+const mods = await Promise.all(names.map(n => import(`../../js/core/${n}.js`)));
+window.app = Object.assign({}, ...mods);
+window.fails = async f => { try { await f(); } catch (e) { return e.message || e.name; } return 'no error'; };
+// Every record (and photo fingerprints) in one comparable text.
+window.everything = async idb => {
+  const d = await app.dumpIdb(idb), photos = {};
+  for (const p of d.photos) photos[p.id] = await app.sha256((await app.readPhoto(idb, p.id)).bytes);
+  return JSON.stringify([d.stores, d.photos, photos]);
+};
+window.ready = true;
+</script>

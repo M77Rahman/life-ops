@@ -1,0 +1,10 @@
+node_modules/
+# Private files never belong in this public repo
+/private/
+*.private.json
+life-ops-setup*.json
+life-ops-backup*
+*.lifeops
+*.csv
+!tests/fake-data/*.csv
+screenshots/
