@@ -3,10 +3,10 @@
 | Stage | State |
 |---|---|
 | 1 Foundation | Live, phone check passed |
-| 2 Today, Plan, Journal | Live |
-| 3 Salah, Quran, prayer times | Built and tested. Waiting for the phone check |
-| 4 Hifz, dhikr, Ramadan, Umrah | Next |
-| 5 Habits, urge button, Routine | |
+| 2 Today, Plan, Journal | Live, phone check passed |
+| 3 Salah, Quran, prayer times | Live. Phone check result not given yet |
+| 4 Hifz, dhikr, Ramadan, Umrah | Built and tested. Waiting for the phone check |
+| 5 Habits, urge button, Routine | Next |
 | 6 Body | |
 | 7 Mind | |
 | 8 Money, CSV import | |
@@ -26,6 +26,13 @@
 - A pop-up form with changes asks "Discard?" before closing.
 - Tap counters count every real tap (no double-tap filter). After-salah sets are kept per prayer.
 - Left to spend = budgets - spending - unpaid bills. A bill linked to its transaction is paid, so it's never subtracted twice.
+- Ticking a missed witr marks it made up. Unticking puts it back to missed. No tick removes a miss.
+- Hifz: the new page alone counts for the day; on a revision day (Sunday, after a poor last page, after 2+ days off, in Umrah) the whole list does. Strong moves up 3, 7, 14, 30 only when the page was due. Okay and weak start the steps again. A missed day is one with nothing recited. A page known before the app ranks between okay and strong until it's recited.
+- Page numbers are only ever typed by the user. Pages with results can't be removed by shortening a para.
+- Dhikr scores one point per finished set; the two any-time counters are a point each.
+- A make-up fast points at the missed day it covers, so what's owed is worked out.
+- Ramadan: taraweeh starts the night before the first fast. Khatm pages are the ones logged under Quran.
+- Umrah: light revision is the 5 weakest pages. The 40 days start the day after returning. Prayer times stay London's (`prayer.js` has no Makkah times), and the Umrah page says so.
 - Gym: squat goes up 2.5 kg; reps left is ignored on sets taken to failure; each session has a 40-minute version; snack tick reads "no unplanned snacks".
 - Wake-up: a template's "must be up by" wins over sunrise. On late Isha nights the checklist follows the real Isha time.
 
@@ -36,11 +43,11 @@
 
 ## Notes for the next session
 - Saving as you type: `useAutosave` for records, `useDraft` for forms. Both write through `db.putNow`, which keeps a copy in localStorage if the page closes first. Don't start a database write on `pagehide`: WebKit loses it, and it can block the next start.
-- Quick taps: use `db.update(store, id, fn)`, never a read then a put.
-- Stage 4: the Deen page has a simple hifz choice (new page or scheduled revision) in `ticks/date|hifz` with `kind`. The scheduler should set it. Dhikr and the rest add to `score()` in `js/logic/deen.js`, never to `complete()`.
-- Stage 4: Umrah mode may need Makkah times. `prayer.js` is London only.
+- Quick taps: use `db.update(store, id, fn)`, never a read then a put. For several stores at once, `db.change` inside `db.tx`. Very fast counters use `db.putNow`.
+- Extras add to `score()` in `js/logic/deen.js`, never to `complete()`.
+- Arabic texts: `js/logic/texts.js`, cut by script from published copies (Quran: Madinah mushaf text; hadith: two copies of the sunnah.com text compared, vowels included). Abu Dawud 1905 is used for the Safa dhikr because one copy of Muslim 1218 has a wrong vowel.
+- Stage 6: in Ramadan the gym plan changes; use `current(seasons, 'ramadan', day)` in `js/logic/dhikr.js`.
 - Stage 5: urge button on Today, full habits, and a page to manage templates (Today can already save and replace them).
 - Other sections add to the journal through `notes` records `{ date, section, text }`. The journal page shows and searches them.
-- Stage 4 needs sunnah.com allowed in the environment's network settings to check dhikr text.
 - Stage 8 needs the header row only of each bank's CSV from the user.
-- WebKit findings, both handled in `js/core/db.js`: a read left open by a closing page can block later saves, and a rolled-back index can't be added again.
+- WebKit findings, both handled in `js/core/db.js`: anything left unfinished by a closing page can block the next page's storage (so `leave()` cancels it), and a rolled-back index can't be added again.

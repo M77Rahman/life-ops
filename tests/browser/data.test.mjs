@@ -24,7 +24,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
       const { db } = app, key = id => `m77-life-ops.unsaved.journal.${id}`, out = {};
       const keep = (id, did, updatedAt) => localStorage.setItem(key(id), JSON.stringify({ store: 'journal', record: { id, date: id, did, updatedAt } }));
       await db.open(); await db.put('journal', { id: '2030-01-01', date: '2030-01-01', did: 'newer' }); await db.put('journal', { id: '2030-01-02', date: '2030-01-02', did: 'older' });
-      keep('2030-01-01', 'stale', '2000-01-01T00:00:00Z'); keep('2030-01-02', 'kept', '2999-01-01T00:00:00Z'); keep('2030-01-03', 'new day', '2030-01-01T00:00:00Z');
+      keep('2030-01-01', 'stale', '2000-01-01T00:00:00Z'); const same = await db.put('journal', { id: '2030-01-05', date: '2030-01-05', did: 'tap 1' }); keep('2030-01-05', 'tap 2, same moment', same.updatedAt); keep('2030-01-02', 'kept', '2999-01-01T00:00:00Z'); keep('2030-01-03', 'new day', '2030-01-01T00:00:00Z');
       localStorage.setItem(key('broken'), '{oops'); localStorage.setItem('someone-else', 'x');
       await db.recover(); out.did = (await db.all('journal')).map(x => x.did); out.left = Object.keys(localStorage);
       const b = await app.buildBackup(); keep('2030-01-01', 'from before the restore', '2999-01-01T00:00:00Z');
@@ -36,7 +36,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
       db.keepUnsaved(); out.held = JSON.parse(localStorage.getItem(key('2030-01-04'))).record.did; db.forgetAll(); localStorage.removeItem('someone-else');
       return out;
     });
-    assert.deepEqual(r, { did: ['newer', 'kept', 'new day'], left: ['someone-else'], restored: 'newer', n: 30, held: 'held' });
+    assert.deepEqual(r, { did: ['newer', 'kept', 'new day', 'tap 2, same moment'], left: ['someone-else'], restored: 'newer', n: 30, held: 'held' });
   });
 
   await it('full backup and restore brings back every store and photo exactly', async () => {

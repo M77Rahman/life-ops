@@ -40,7 +40,7 @@ async function upgrade(idb, tx, from, migrations) {
 export class Database {
   constructor(name = DB_NAME, migrations = MIGRATIONS) {
     this.name = name; this.migrations = migrations; this.version = latestVersion(migrations);
-    this.idb = null; this.listeners = new Set(); this.active = new Set(); this.leaving = false; this.beforeLeave = new Set(); this.unsaved = new Map();
+    this.idb = null; this.listeners = new Set(); this.active = new Map(); this.leaving = false; this.beforeLeave = new Set(); this.unsaved = new Map();
   }
 
   // beforeUpgrade(oldIdb) must succeed (it saves the safety copy) or nothing is changed.
@@ -63,16 +63,18 @@ export class Database {
 
   patience = 8000;
 
-  // A read left unfinished when a page goes away can block the next page's first
-  // save for good (seen in WebKit). So can a half-done write. Cancel reads, and writes
-  // that are safe in localStorage; let other writes finish.
+  // Anything left unfinished when a page goes away can block the next page's storage
+  // for good (seen in WebKit). Cancel reads, every queued save whose latest words are
+  // safe in localStorage, and writes with steps still to run: none of their steps can
+  // run once the page has gone. Writes only waiting to finish are left to finish.
   leave() {
     this.leaving = true; // so typing goes to localStorage only: a write begun now can block the next page too
     this.keepUnsaved();
-    const kept = new Set([...this.unsaved.values()].map(u => u.t));
-    for (const t of this.active) if (t.mode === 'readonly' || kept.has(t)) try { t.abort(); } catch {}
+    for (const [t, now] of this.active) if (t.mode === 'readonly' || this.unsaved.has(now.key) || !now.ready) try { t.abort(); } catch {}
     this.close();
   }
+  // Resolves once nothing is being written, or after 2 seconds.
+  async settled() { for (let i = 0; i < 100 && [...this.active.keys()].some(t => t.mode === 'readwrite'); i++) await new Promise(r => setTimeout(r, 20)); }
   // The same page shown again after being put away.
   comeBack() {
     this.leaving = false;
@@ -94,7 +96,8 @@ export class Database {
       try { kept = JSON.parse(localStorage.getItem(key)); } catch {}
       if (kept?.record?.id && this.idb.objectStoreNames.contains(kept.store)) await this.tx(kept.store, 'readwrite', async t => {
         const os = t.objectStore(kept.store), old = await req(os.get(kept.record.id));
-        if (!old || (old.updatedAt ?? '') < kept.record.updatedAt) await req(os.put(kept.record));
+        // The same moment counts as newer: quick taps can share a millisecond.
+        if (!old || (old.updatedAt ?? '') <= kept.record.updatedAt) await req(os.put(kept.record));
       });
       localStorage.removeItem(key);
     }
@@ -137,7 +140,8 @@ export class Database {
   }
 
   run(t, fn) {
-    this.active.add(t);
+    const now = { key: null, ready: false };
+    this.active.set(t, now);
     const done = new Promise((ok, no) => {
       t.oncomplete = ok;
       t.onabort = () => no(t.error ?? new DOMException('The change was cancelled', 'AbortError'));
@@ -159,7 +163,7 @@ export class Database {
     });
     const work = async () => {
       let out;
-      try { out = await fn(t); } catch (e) { try { t.abort(); } catch {} await done.catch(() => {}); throw e; }
+      try { out = await fn(t, now); now.ready = true; } catch (e) { try { t.abort(); } catch {} await done.catch(() => {}); throw e; }
       await done;
       return out;
     };
@@ -186,22 +190,22 @@ export class Database {
   }
   // Reads and writes in one step, so quick taps can't undo each other.
   // fn(old or null) returns the new record, or null to leave things alone.
-  update(store, id, fn) {
-    return this.tx(store, 'readwrite', async t => {
-      const os = t.objectStore(store), now = new Date().toISOString(), old = await req(os.get(id)) ?? null;
-      const next = fn(old);
-      if (!next) return old;
-      const r = { ...next, id, createdAt: old?.createdAt ?? now, updatedAt: now };
-      await req(os.put(r));
-      return r;
-    });
+  update(store, id, fn) { return this.tx(store, 'readwrite', t => this.change(t, store, id, fn)); }
+  // The same, inside a transaction that changes several things together.
+  async change(t, store, id, fn) {
+    const os = t.objectStore(store), now = new Date().toISOString(), old = await req(os.get(id)) ?? null;
+    const next = fn(old);
+    if (!next) return old;
+    const r = { ...next, id, createdAt: old?.createdAt ?? now, updatedAt: now };
+    await req(os.put(r));
+    return r;
   }
   // For saving as you type. keepUnsaved() covers it if the app closes mid-save.
   async putNow(store, record) {
     const now = new Date().toISOString(), r = { ...record, createdAt: record.createdAt ?? now, updatedAt: now };
     const key = this.unsavedKey(store, r.id), mine = { store, record: r };
     this.unsaved.set(key, mine);
-    await this.tx(store, 'readwrite', t => { mine.t = t; return req(t.objectStore(store).put(r)); });
+    await this.tx(store, 'readwrite', (t, now) => { now.key = key; return req(t.objectStore(store).put(r)); });
     if (this.unsaved.get(key) === mine) this.forget(key);
     return r;
   }
@@ -209,7 +213,7 @@ export class Database {
   // After a restore, words left from before it must not come back over the top.
   forgetAll() { for (const k of Object.keys(localStorage)) if (k.startsWith(`${this.name}.unsaved.`)) this.forget(k); }
   forget(key) { this.unsaved.delete(key); localStorage.removeItem(key); }
-  delete(store, id) { this.forget(this.unsavedKey(store, id)); return this.tx(store, 'readwrite', t => req(t.objectStore(store).delete(id))); }
+  delete(store, id) { this.forget(this.unsavedKey(store, id)); return this.tx(store, 'readwrite', (t, now) => { now.ready = true; return req(t.objectStore(store).delete(id)); }); }
 
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   changed(stores) { for (const fn of [...this.listeners]) fn(stores); }

@@ -105,7 +105,8 @@ function BlockList({ plan, day, now }) {
 }
 
 function Countdown({ day }) {
-  const dates = useLive(() => db.all('lifeDates'), ['lifeDates']);
+  // An Umrah you've planned in Deen counts down here too, unless it's already a big date.
+  const dates = useLive(async () => { const [l, s] = await Promise.all([db.all('lifeDates'), db.all('seasons')]); return [...l, ...s.filter(s => s.kind === 'umrah' && !l.some(d => /umrah/i.test(d.title) && d.date === s.start)).map(s => ({ id: s.id, title: 'Umrah', date: s.start, endDate: s.end, expected: s.expected }))]; }, ['lifeDates', 'seasons']);
   if (!dates) return null;
   const two = nextDates(dates, day);
   return html`<${Card}><div class="between"><h2>Coming up</h2><a class="link" href="#/today/dates">${two.length ? 'All dates' : 'Add date'}</a></div>

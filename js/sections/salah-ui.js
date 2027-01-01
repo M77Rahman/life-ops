@@ -1,11 +1,11 @@
 import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Card, Button, Chips, Switch, Sheet, Field, ErrorNote, Icon } from '../ui/kit.js';
 import { useNow } from '../ui/day.js';
-import { db } from '../core/db.js';
+import { db, req } from '../core/db.js';
 import { addDays, formatDay } from '../core/dates.js';
 import { prayer, timesFor, nextPrayer, showTime } from '../core/prayer.js';
 import { UserError } from '../core/util.js';
 import { PRAYERS, lasts } from '../logic/day.js';
-import { STATUS, WITR, prayed, broke, setStatus, prayerName } from '../logic/deen.js';
+import { STATUS, WITR, prayed, broke, setStatus, tickWitr, prayerName } from '../logic/deen.js';
 
 const REASONS = ['Asleep', 'Busy', 'Forgot', 'Travelling', 'Unwell'];
 
@@ -15,6 +15,14 @@ export const DayBar = ({ day, today, base }) => html`<div class="between day-bar
 
 export const logStatus = (day, today, id, status) => db.update('salah', `${day}|${id}`, old => setStatus(old, { date: day, prayer: id, status, today }));
 
+// The witr tick, decided on what's saved, not what's showing: a missed one is made
+// up, never marked prayed or removed.
+export const tapWitr = (day, today, on) => db.tx('salah', 'readwrite', async t => {
+  let gone = false; const id = `${day}|witr`;
+  await db.change(t, 'salah', id, old => { const n = tickWitr(old, on, { date: day, today }); gone = !n; return n; });
+  if (gone) await req(t.objectStore('salah').delete(id));
+});
+
 // Choosing a status, plus the reason if missed. Works for the five and for witr.
 export function StatusPicker({ id, day, today, log, go }) {
   const [why, setWhy] = useState(false), name = prayerName(id), key = `${day}|${id}`;
@@ -23,6 +31,7 @@ export function StatusPicker({ id, day, today, log, go }) {
     ${prayed(log) && id !== 'witr' && html`<${Switch} label="At the mosque" detail="A bonus. It never affects your streak" on=${!!log.mosque} onChange=${v => patch({ mosque: v })} />`}
     ${broke(log) && html`<${Chips} label="Why was it missed?" value=${log.reason} options=${[...REASONS.map(r => [r, r]), ...(log.reason && !REASONS.includes(log.reason) ? [[log.reason, log.reason]] : [])]} onChange=${v => patch({ reason: v === log.reason ? '' : v })} />
       <div class="pair"><${Button} kind="small" onClick=${() => setWhy(true)}>Other reason</${Button}>${log.status === 'missed' ? html`<a class="btn small" href="#/deen/makeup">Make-up list</a>` : html`<span></span>`}</div>`}
+    ${prayed(log) && id !== 'witr' && day === today && html`<a class="btn small" href=${`#/deen/dhikr/${id}`}>Dhikr after ${name}</a>`}
     ${log && html`<${Button} kind="small" onClick=${() => go(db.delete('salah', key))}>Clear ${name}</${Button}>`}
     ${why && html`<${ReasonSheet} log=${log} onClose=${() => setWhy(false)} />`}</div>`;
 }

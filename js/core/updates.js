@@ -1,3 +1,5 @@
+import { db } from './db.js';
+
 // A new version downloads in the background and waits. The page reloads in one
 // case only: you tapped Update and nothing on screen is half-typed.
 const dirty = new Set();
@@ -55,6 +57,6 @@ export const updates = {
     if (this.reloading) return;
     if (typing.busy()) { this.asked = false; return; }
     this.reloading = true;
-    location.reload();
+    db.settled().then(() => location.reload()); // a tap made a moment ago is saved first
   },
 };

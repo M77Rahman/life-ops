@@ -1,6 +1,7 @@
 import { addDays } from '../core/dates.js';
 import { PRAYERS } from './day.js';
 import { UserError } from '../core/util.js';
+import { dhikrPoints } from './dhikr.js';
 
 // Salah records: { id: 'date|prayer', date, prayer, status, mosque, reason, madeUpOn }
 // prayer is one of the five, or 'witr'. 'madeup' means it was missed, then prayed later.
@@ -14,22 +15,35 @@ export const setStatus = (old, { date, prayer, status, today }) => ({
   madeUpOn: status === 'madeup' ? old?.madeUpOn ?? today : null,
 });
 
+// The witr tick. It never removes a miss: ticking one you missed marks it made up,
+// and unticking that puts it back to missed.
+export const tickWitr = (old, on, { date, today }) => on
+  ? prayed(old) ? old : setStatus(old, { date, prayer: 'witr', status: broke(old) ? 'madeup' : 'ontime', today })
+  : broke(old) ? setStatus(old, { date, prayer: 'witr', status: 'missed', today }) : null;
+
 // The split is from Jami` at-Tirmidhi 415 (and 414): four before Zuhr, two after it,
 // two after Maghrib, two after Isha, two before Fajr.
 export const SUNNAH = [['fajr-before', 'Before Fajr', 2], ['dhuhr-before', 'Before Dhuhr', 4], ['dhuhr-after', 'After Dhuhr', 2], ['maghrib-after', 'After Maghrib', 2], ['isha-after', 'After Isha', 2]];
 
-// Everything logged, gathered by day: { salah: {prayer: record}, pages, listened, hifz, sunnah: Set }
-export function byDay({ salah = [], quran = [], ticks = [] }) {
+// Everything logged, gathered by day. `extra` holds the other one-a-day ticks,
+// `back` the return plan after Umrah.
+export function byDay({ salah = [], quran = [], ticks = [], fasts = [] }) {
   const days = new Map();
-  const at = d => { if (!days.has(d)) days.set(d, { salah: {}, pages: 0, listened: 0, hifz: null, sunnah: new Set() }); return days.get(d); };
+  const at = d => { if (!days.has(d)) days.set(d, { salah: {}, pages: 0, listened: 0, hifz: null, sunnah: new Set(), dhikr: {}, extra: new Map(), back: new Set(), fast: null }); return days.get(d); };
   for (const s of salah) at(s.date).salah[s.prayer] = s;
   for (const q of quran) if (q.kind === 'read') at(q.date).pages += q.pages; else at(q.date).listened++;
   for (const t of ticks) if (t.value) {
     if (t.item === 'hifz') at(t.date).hifz = t.kind;
     else if (t.item.startsWith('sunnah|')) at(t.date).sunnah.add(t.item.slice(7));
+    else if (t.item.startsWith('dhikr|')) at(t.date).dhikr[t.item.slice(6)] = t.counts ?? {};
+    else if (t.item.startsWith('return|')) at(t.date).back.add(t.item.slice(7));
+    else if (EXTRA.some(([i]) => i === t.item)) at(t.date).extra.set(t.item, t.value);
   }
+  for (const f of fasts) at(f.date).fast = f;
   return days;
 }
+
+const EXTRA = [['friday|kahf', 'Friday'], ['friday|salawat', 'Friday'], ['friday|ghusl', 'Friday'], ['sadaqah', 'Sadaqah'], ['taraweeh', 'Taraweeh'], ['focus', 'Sunnah of the week']];
 
 // The core day: five salah kept, a Quran page, and hifz. Late keeps it; missed
 // breaks it, even if made up. Mosque, sunnah and witr never touch it.
@@ -52,7 +66,8 @@ export function streak(days, today) {
 export function score(d) {
   const five = PRAYERS.map(([p]) => d?.salah[p]).filter(prayed);
   const parts = [['Jamaat', five.filter(s => s.status === 'jamaat').length], ['Mosque', five.filter(s => s.mosque).length], ['Sunnah', d?.sunnah.size ?? 0],
-    ['Witr', prayed(d?.salah.witr) ? 1 : 0], ['Extra pages', Math.max(0, (d?.pages ?? 0) - 1)], ['Listening', d?.listened ? 1 : 0]].filter(([, n]) => n);
+    ['Witr', prayed(d?.salah.witr) ? 1 : 0], ['Extra pages', Math.max(0, (d?.pages ?? 0) - 1)], ['Listening', d?.listened ? 1 : 0], ['Dhikr', dhikrPoints(d?.dhikr)],
+    ...[...new Set(EXTRA.map(([, n]) => n))].map(n => [n, EXTRA.filter(([i, x]) => x === n && d?.extra.has(i)).length]), ['Fast', d?.fast?.status === 'fasted' ? 1 : 0]].filter(([, n]) => n);
   return { total: parts.reduce((n, [, x]) => n + x, 0), parts };
 }
 
