@@ -19,6 +19,7 @@ const PATHS = {
   back: 'M15 5l-7 7 7 7', chevron: 'M9 5l7 7-7 7',
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', theme: 'M12 4a8 8 0 1 0 0 16zM12 4a8 8 0 0 1 0 16',
   save: 'M12 4v11M8 11l4 4 4-4M5 20h14', file: 'M7 3h7l4 4v14H7zM14 3v4h4', person: 'M8 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0M5 20c1-4 4-5 7-5s6 1 7 5',
+  camera: 'M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4zM8.500 13a3.500 3.500 0 1 0 7 0 3.500 3.500 0 0 0-7 0',
   storage: 'M5 6c0-4 14-4 14 0v12c0 4-14 4-14 0zM5 6c0 4 14 4 14 0M5 12c0 4 14 4 14 0',
 };
 export const icon = name => h('path', { d: PATHS[name] ?? '' });

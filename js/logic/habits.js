@@ -4,7 +4,7 @@ import { addDays, appDay, daysBetween, localDay } from '../core/dates.js';
 // day), 'good' (a new one you're building), 'bad', or 'quit' (bad, with a date to stop).
 // `periods` is when it was on: [{ from, to }], with `to` the first day it was off.
 // Runs, clean days and what's unlocked are always worked out, never stored.
-export const SLOTS = 3, HOLD = 14;
+export const SLOTS = 3, HOLD = 14, NEED = 12;
 export const KIND = { core: 'Core', good: 'New', bad: 'Bad', quit: 'Quit by a date' };
 export const isDaily = h => h.kind === 'core' || h.kind === 'good';
 export const GOOD_LAWS = [
@@ -48,6 +48,25 @@ export function turnOff(h, done, today) {
   return { ...h, archived: true, periods: last && !last.to ? [...old.slice(0, -1), ...(last.from < today ? [{ ...last, to: today }] : [])] : old };
 }
 
+// "Holds for 2 weeks": 12 of the last 14 days done, never two misses in a row. Today joins
+// in once it's ticked. `recent` of `days` is the last 14 days so far, and `left` is how many
+// more days it needs if you don't miss another.
+function holding(h, done, today) {
+  const list = spans(h, done);
+  const good = (from, end, has = d => done.has(d)) => {
+    const first = addDays(end, 1 - HOLD); if (first < from) return false;
+    let n = 0, gap = 0;
+    for (let d = first; d <= end; d = addDays(d, 1)) { if (has(d)) { n++; gap = 0; } else if (++gap >= 2) return false; }
+    return n >= NEED;
+  };
+  const held = list.some(s => { for (let d = addDays(s.from, HOLD - 1); d <= today && (!s.to || d < s.to); d = addDays(d, 1)) if ((d !== today || done.has(d)) && good(s.from, d)) return true; return false; });
+  const from = list.at(-1)?.from ?? today, on = done.has(today), last = on ? today : addDays(today, -1), start = [from, addDays(last, 1 - HOLD)].sort().at(-1);
+  let recent = 0, days = 0, left = on ? 0 : 1;
+  for (let d = start; d <= last; d = addDays(d, 1)) { days++; if (done.has(d)) recent++; }
+  for (let d = today; left < HOLD * 2 && !good(from, d, x => x >= today || done.has(x)); d = addDays(d, 1)) left++;
+  return { held, recent, days, left };
+}
+
 // A run counts the days you did it, and lasts until you miss two days in a row. One miss
 // only costs that day. Today, and the day you started, aren't misses until they're over.
 // `missed` is how many days in a row were missed up to yesterday, if today isn't done.
@@ -60,16 +79,20 @@ export function run(h, done = NONE, today) {
       else if (d !== s.from && d !== today && ++gap >= 2) n = 0;
     }
   }
-  return { run: n, best, total, missed: going(h) ? gap : 0, held: best >= HOLD };
+  return { run: n, best, total, missed: going(h) ? gap : 0, ...(h.kind === 'good' && hold(h, done, today)) };
 }
+// `heldOn` is the day it first held. Keeping it means a place never closes again, even if an
+// old tick is corrected later.
+const hold = (h, done, today) => { const x = holding(h, done, today); return { ...x, held: !!h.heldOn || x.held }; };
+export const justHeld = (habits, done, today) => habits.filter(h => h.kind === 'good' && !h.heldOn && hold(h, done.get(h.id) ?? NONE, today).held);
 
 // Three new habits to start with. Each one that holds for 2 weeks opens one more place,
 // for good: a later slip doesn't take it away.
 export function slots(habits, done, today) {
   const good = habits.filter(h => h.kind === 'good').map(h => ({ h, on: going(h), ...run(h, done.get(h.id), today) }));
   const on = good.filter(g => g.on), total = SLOTS + good.filter(g => g.held).length;
-  const closest = on.filter(g => !g.held).sort((a, b) => b.run - a.run)[0] ?? null;
-  return { on: on.length, total, free: Math.max(0, total - on.length), closest: closest && { name: closest.h.name, run: closest.run, left: HOLD - closest.run } };
+  const closest = on.filter(g => !g.held).sort((a, b) => a.left - b.left)[0] ?? null;
+  return { on: on.length, total, free: Math.max(0, total - on.length), closest: closest && { name: closest.h.name, left: closest.left } };
 }
 
 // Habits kept out of those due over the last finished days. Today isn't over, so it isn't counted.
@@ -109,6 +132,8 @@ export function suggest(urges, field, starters, n = 8) {
   const mine = [...count].sort((a, b) => b[1] - a[1]).map(([t]) => t), have = new Set(mine.map(t => t.toLowerCase()));
   return [...mine, ...starters.filter(t => !have.has(t.toLowerCase()))].slice(0, n);
 }
+// Giving in has to count against something: with a bad or quit habit on your list, choose one.
+export const needsHabit = (habits, { result, habitId }) => result === 'gave' && !habits.some(h => h.id === habitId && !isDaily(h)) && habits.some(h => !isDaily(h) && !h.archived);
 export const resisted = urges => { const l = urges.filter(u => u.result); return { all: l.length, beat: l.filter(u => u.result !== 'gave').length }; };
 
 // ---- Screen Time: { id: date, date, minutes, overrides } ----

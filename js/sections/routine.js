@@ -10,6 +10,7 @@ import { prayed } from '../logic/deen.js';
 import { getSet, nextItem, dhikrId } from '../logic/dhikr.js';
 import { TIMES, NIGHT, readTimes, wake, night, nightItem, fromTemplate, changedByHand, withTimes, nightOf, upDay, inBed, hours, averageNights, sleepTimes, moment } from '../logic/routine.js';
 import { BlockFields, checkBlocks, KINDS } from './blocks.js';
+import { useStretch, setStretch } from './stretch.js';
 
 const back = { to: 'routine', label: 'Routine' };
 export function Routine({ page, sub }) {
@@ -65,13 +66,14 @@ export function Tomorrow({ today }) {
 }
 
 // ---- night checklist ----
-// Isha and the sleep adhkar tick themselves from what's logged in Deen.
+// Isha and the sleep adhkar tick themselves from what's logged in Deen. The stretch is the
+// same tick as in Body, and isn't here if you stretch in the morning.
 function useNight(today) {
-  const list = useList('nightList', NIGHT), times = useTimes(), { settings } = useStore(prayer);
+  const list = useList('nightList', NIGHT), times = useTimes(), stretch = useStretch(today), { settings } = useStore(prayer);
   const log = useLive(async () => { const [ticks, salah] = await Promise.all([db.between('ticks', today, today), db.between('salah', today, today)]); return { ticks: new Map(ticks.map(t => [t.item, t])), salah: new Map(salah.map(s => [s.prayer, s])) }; }, ['ticks', 'salah'], [today]);
-  if (!list || !times || !log) return null;
+  if (!list || !times || !log || !stretch) return null;
   const auto = { pray: prayed(log.salah.get('isha')), adhkar: !nextItem(getSet('sleep'), log.ticks.get('dhikr|sleep')?.counts) };
-  const steps = list.map(i => ({ ...i, auto: !!auto[i.id], on: !!auto[i.id] || !!log.ticks.get(nightItem(i.id))?.value }));
+  const steps = list.filter(i => i.id !== 'stretch' || stretch.when === 'night').map(i => ({ ...i, auto: !!auto[i.id], on: i.id === 'stretch' ? stretch.today : !!auto[i.id] || !!log.ticks.get(nightItem(i.id))?.value }));
   return { steps, done: steps.filter(s => s.on).length, times, witr: log.salah.get('witr'), ...night(today, times, settings) };
 }
 const nightText = n => `From ${showTime(n.from)}, asleep by ${showTime(n.asleep)}${n.late ? `. Later than usual because Isha is at ${showTime(n.isha)}` : ''}.`;
@@ -84,10 +86,10 @@ function NightCard({ today }) {
 function Checklist({ today }) {
   const n = useNight(today), day = addDays(today, 1), data = useDayPlan(day), sleep = useSleep(), now = useNow(), { settings } = useStore(prayer), { go, error } = useWrites(), bed = useAction(goToBed);
   if (!n || !data || !sleep) return null;
-  const tonight = sleep.find(s => s.id === nightOf(now) && s.bed), tick = (id, on) => go(db.update('ticks', `${today}|${nightItem(id)}`, old => ({ ...old, date: today, item: nightItem(id), value: on ? 1 : 0 })));
+  const tonight = sleep.find(s => s.id === nightOf(now) && s.bed), tick = (id, on) => go(id === 'stretch' ? setStretch(today, on) : db.update('ticks', `${today}|${nightItem(id)}`, old => ({ ...old, date: today, item: nightItem(id), value: on ? 1 : 0 })));
   const more = {
     pray: { detail: n.steps.find(s => s.id === 'pray')?.auto ? prayed(n.witr) ? 'Isha and witr are logged' : 'Isha is logged. Witr isn’t yet' : `Isha isn’t logged. It ${n.isha > now ? 'comes' : 'came'} in at ${showTime(n.isha)}`, to: 'deen', link: 'Deen' },
-    journal: { to: 'journal', link: 'Journal' }, alarm: { detail: wakeText(wake(day, data.plan, n.times, settings)) }, adhkar: { detail: n.steps.find(s => s.id === 'adhkar')?.auto ? 'Finished' : 'Ticks itself when the counters are done', to: 'deen/dhikr/sleep', link: 'Count' },
+    journal: { to: 'journal', link: 'Journal' }, stretch: { detail: '10 minutes', to: 'body/stretch', link: 'Start' }, alarm: { detail: wakeText(wake(day, data.plan, n.times, settings)) }, adhkar: { detail: n.steps.find(s => s.id === 'adhkar')?.auto ? 'Finished' : 'Ticks itself when the counters are done', to: 'deen/dhikr/sleep', link: 'Count' },
   };
   return html`<p class="muted">${nightText(n)}</p>
     <${Card}><div class="bar"><div style=${{ width: `${n.steps.length ? n.done / n.steps.length * 100 : 0}%` }}></div></div>

@@ -8,12 +8,13 @@
   /* iPhone leaves 34px under the home indicator, which itself needs about 13px.
      Sit the tabs 12px into that gap: lower, but clear of the indicator. */
   --tabs-gap: max(4px, calc(var(--bottom) - 12px)); --tabs: calc(var(--tabs-gap) + 56px);
+  --mark: #2fb083;
   --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
 }
 :root[data-theme=light] {
   --bg: #f1f4f1; --card: #ffffff; --raised: #e5ebe7; --line: #d5ddd8;
   --text: #16201c; --muted: #55645d; --accent: #17694b; --on-accent: #ffffff;
-  --warn: #805000; --bad: #ab2a1d; --strip: #16362a;
+  --warn: #805000; --bad: #ab2a1d; --strip: #16362a; --mark: #0b7d55;
   color-scheme: light;
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
@@ -55,7 +56,7 @@ small { color: var(--muted); font-size: 15px; line-height: 1.4; }
 .btn.danger { color: var(--bad); }
 .btn.small { width: auto; min-height: 44px; padding: 8px 14px; }
 .btn:active { opacity: .75; } .btn:disabled, .btn.busy { opacity: .5; }
-.hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.hidden-input { position: absolute; width: 1px; height: 1px; overflow: hidden; contain: paint; opacity: 0; pointer-events: none; }
 .btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .note { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
@@ -173,3 +174,17 @@ details > summary { font-weight: 600; min-height: 44px; display: flex; align-ite
 .sign { width: 34px; text-align: center; font-weight: 700; } .steps { padding-left: 22px; display: grid; gap: 8px; }
 .night .step { display: flex; align-items: center; gap: 8px; } .night .step + .step { border-top: 1px solid var(--line); } .night .tick-row { flex: 1; }
 .btn:disabled { cursor: default; }
+
+.link.left { justify-content: flex-start; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .three > * { min-width: 0; } .three .btn { flex-direction: column; gap: 2px; padding: 10px 4px; text-align: center; }
+.quick { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; } .quick .btn { width: auto; min-width: 92px; } .old { display: grid; gap: 12px; } .old .field { grid-template-columns: 1fr 96px; align-items: center; gap: 12px; } .old .field label { font-weight: 400; }
+.tip { padding: 10px 14px; border-radius: 14px; background: var(--bg); border-left: 3px solid var(--line); } .tip b { font: 700 24px/1.2 var(--round); } .tip.up, .tip.next { border-color: var(--accent); } .tip.drop { border-color: var(--warn); } .tip.drop p + p { color: var(--warn); font-weight: 600; }
+.sets { display: grid; } .set { display: grid; grid-template-columns: 76px 1fr 1fr 1fr 44px; gap: 6px; align-items: center; min-height: 56px; font-weight: 500; font-size: 15px; } .set > * { min-width: 0; } .set.head { min-height: 28px; color: var(--muted); font-weight: 400; font-size: 14px; text-align: center; }
+.set input { width: 100%; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); text-align: center; font: 600 18px var(--round); font-variant-numeric: tabular-nums; padding: 0 4px; -webkit-appearance: none; appearance: none; } .set input::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
+.set .tick { width: 44px; margin: 0; } .set.done input { border-color: transparent; } .set .fail { text-align: center; color: var(--muted); font-size: 13px; line-height: 1.2; font-weight: 400; } .advice { padding: 2px 0 8px; font-size: 15px; }
+.rest { position: sticky; bottom: calc(var(--tabs) + 8px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; border-radius: 20px; background: var(--raised); box-shadow: 0 6px 24px var(--dim); } .rest .bar { flex: 0 0 100%; background: var(--line); } .rest > b { font: 700 32px/1 var(--round); font-variant-numeric: tabular-nums; } .rest > span { flex: 1; min-width: 0; color: var(--muted); } .rest .btn { background: var(--card); } .rest.over { background: var(--accent); color: var(--on-accent); } .rest.over > span { color: inherit; } .rest.over .btn { color: var(--text); }
+.timer strong { font: 600 28px/1.2 var(--round); } fieldset { border: 0; padding: 0; min-width: 0; } legend { padding: 0 0 6px; font-weight: 600; } fieldset .row { padding: 4px 0 0; }
+.chart { display: grid; gap: 6px; } .chart svg { width: 100%; display: block; touch-action: pan-y; user-select: none; -webkit-user-select: none; border-radius: 8px; } .chart text { fill: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; } .readout b { font: 700 24px/1.2 var(--round); font-variant-numeric: tabular-nums; } .readout small { text-align: right; }
+.grid-line { stroke: var(--line); stroke-width: 1; } .hair { stroke: var(--muted); stroke-width: 1; opacity: .6; } .series { fill: none; stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .mark { fill: var(--mark); stroke: var(--card); stroke-width: 2; } .reading { fill: var(--muted); opacity: .6; } .key .line { height: 0; border: 0; border-top: 2px solid var(--mark); border-radius: 0; } .key .reading { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--muted); opacity: .6; }
+.photo { display: block; width: 100%; border-radius: 14px; background: var(--bg); object-fit: cover; } .photo.none { min-height: 120px; display: grid; place-items: center; color: var(--muted); font-size: 14px; } figure figcaption { color: var(--muted); font-size: 15px; padding-top: 6px; } .pair .photo, .thumb .photo { aspect-ratio: 3 / 4; } .thumb { background: none; border: 0; padding: 0; display: grid; gap: 4px; text-align: center; }
+.card > .link { margin: 0; } .target-text::first-letter { text-transform: uppercase; }
+.row.picked small { font-weight: 400; }

@@ -38,7 +38,8 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.see('Waiting'); assert.ok(!(await byName('Fake four')).periods); assert.equal(await d.run(() => [...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Start').disabled), true);
     const today = await day(d), one = await byName('Fake one'); assert.deepEqual([one.periods, one.obvious, one.easy], [[{ from: today, to: null }], 'Fake cue', 'Fake two minutes']);
     await go('today', 'Today'); await d.see('Fake cue'); assert.ok(!(await d.text()).includes('Fake four')); await d.press('Fake one', 2); await has('ticks', `${today}|habit|${one.id}`, r => r?.value === 1); // a double tap is one tick
-    await seed(d, { ticks: ticked(one.id, today, upTo(14).map(n => -n)) }); await open('habits'); await d.see('3 of 4 places used'); await d.see('Run of 14 days');
+    await seed(d, { ticks: ticked(one.id, today, upTo(14).map(n => -n).filter(n => n !== -4 && n !== -9)) }); await open('habits'); await d.see('3 of 4 places used'); await d.see('Run of 12 days'); // 12 of 14, never two in a row
+    await has('habits', one.id, h => h.heldOn === today);
     await twice('Start'); await d.see('4 of 4 places used'); assert.equal((await byName('Fake four')).periods.length, 1);
     await add('Fake five'); await d.tap('Fake five'); await d.see('waiting to start'); await d.see('Every place is taken'); await d.tap('Delete'); await d.see('4 of 4 places used'); assert.equal((await rows(d, 'habits')).length, 4);
   });
@@ -56,7 +57,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.tap('Did it but didn’t tick it?'); await d.waitFor(() => /0 of 5/.test(document.body.innerText) && !document.body.innerText.includes('Never miss twice')); await d.press('Fake core'); await has('ticks', `${plus(today, -1)}|habit|old`);
     await go('today', 'Today'); await d.gone('Never miss twice.'); await d.see('Back on it today.'); await d.press('Fake a'); await d.gone('Back on it today.');
     await go('habits/habit/a', 'Fake a'); await numbers(1, 7, 8); const label = await d.run(async n => { const { formatDay } = await import('./js/core/dates.js'); return `${formatDay(n, { weekday: 'short', day: 'numeric', month: 'short' })}, missed`; }, plus(today, -1));
-    await d.press(label); await has('ticks', `${plus(today, -1)}|habit|a`); await numbers(9, 9, 9); await open('habits'); await d.see('Promises kept'); await d.see('9 of 14 days');
+    await d.press(label); await has('ticks', `${plus(today, -1)}|habit|a`); await numbers(9, 9, 9); await open('habits'); await d.see('Promises kept'); await d.see('9 of 10 days, 4 to go'); await d.see('12 of the last 14 days done, never two misses in a row');
   });
 
   await it('bad and quit habits: clean days with nothing to log, a slip, and a quit date', async () => {
@@ -78,6 +79,19 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.tap('It passed'); await d.see('You beat that one'); await d.see('2 of 2 urges beaten'); await numbers(5, 5, 5); const u = (await rows(d, 'urges')).find(u => u.id !== 'u0'); assert.deepEqual([u.date, u.habitId, u.place, u.trigger, u.strength, u.result], [today, 'x', 'Fake shed', 'Fake new trigger', 4, 'passed']); assert.ok(u.startedAt && u.endedAt);
     await d.tap('Back to Today'); await d.tap('I have an urge'); await d.tap('Fake y'); await d.tap('I gave in'); await d.see('One slip, not two'); await numbers(0, 3, 3); await go('today', 'Today'); await d.tap('I have an urge'); await d.tap('Started by mistake'); await d.see('Coming up'); assert.equal((await rows(d, 'urges')).length, 3);
     await go('habits/urges', 'Urges'); await d.see('2 of 3'); await starts('Today'); await inSheet('It passed'); await inSheet('Save'); await closed(); await d.see('3 of 3'); await starts('Today'); await inSheet('Delete'); await inSheet('Tap again to delete'); await closed(); await d.see('2 of 2');
+  });
+
+  await it('“I gave in” always asks which one: in the timer, logging one later, and editing', async () => {
+    const today = await day(d), gave = async () => (await rows(d, 'urges')).filter(u => u.result === 'gave').map(u => u.habitId); await seed(d, { habits: [{ id: 'x', name: 'Fake x', kind: 'bad', cleanFrom: plus(today, -5) }, { id: 'y', name: 'Fake y', kind: 'quit', quitDate: plus(today, -5) }, { id: 'c', name: 'Fake core', kind: 'core' }] });
+    await open('today'); await d.tap('I have an urge'); await twice('I gave in'); await d.see('Which one did you give in to?'); assert.deepEqual(await gave(), []); await d.see('Wait this out');
+    await d.waitFor(() => { const b = [...document.querySelectorAll('[role=alert] button')].find(b => b.innerText === 'Fake y'); b?.click(); b?.click(); return !!b; }); await d.see('One slip, not two'); await numbers(0, 5, 5); assert.deepEqual(await gave(), ['y']);
+    await go('habits/urges', 'Urges'); await d.tap('Log an earlier one'); await d.type('Day', plus(today, -2)); await d.type('Time', '12:00'); await inSheet('I gave in'); await inSheet('Save'); await d.see('Choose the habit you gave in to.'); assert.equal((await rows(d, 'urges')).length, 1);
+    await inSheet('Fake x'); await inSheet('Save'); await closed(); assert.deepEqual((await gave()).sort(), ['x', 'y']);
+    await d.tap('Log an earlier one'); await inSheet('It passed'); await inSheet('Save'); await closed(); const free = (await rows(d, 'urges')).find(u => u.result === 'passed'); assert.equal(free.habitId, null); // beating one doesn’t need it
+    await d.waitFor(() => { const b = [...document.querySelectorAll('button.row')].find(b => b.innerText.includes('Passed')); b?.click(); return !!b; }); await inSheet('I gave in'); await inSheet('Save'); await d.see('Choose the habit you gave in to.'); assert.equal((await row(d, 'urges', free.id)).result, 'passed');
+    await inSheet('Fake x'); await inSheet('Save'); await closed(); assert.deepEqual([(await row(d, 'urges', free.id)).result, (await row(d, 'urges', free.id)).habitId], ['gave', 'x']);
+    await d.waitFor(() => { const b = [...document.querySelectorAll('button.row')].find(b => b.innerText.includes('Fake y')); b?.click(); return !!b; }); await inSheet('Fake y'); await inSheet('Save'); await d.see('Choose the habit you gave in to.'); await inSheet('Close'); await inSheet('Discard'); await closed(); // taking it off again isn’t allowed either
+    await d.run(async () => { const { db } = await import('./js/core/db.js'); for (const h of ['x', 'y']) await db.delete('habits', h); }); await go('today', 'Today'); await d.tap('I have an urge'); await d.tap('I gave in'); await d.see('One slip, not two'); // nothing to choose from: nothing to ask
   });
 
   await it('replacement pairs and the scorecard', async () => {
@@ -114,7 +128,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   });
 
   await it('night checklist: 12 steps, Isha and the adhkar tick themselves, and it’s yours to edit', async () => {
-    const today = await day(d), n = `${today}|night|`; await go('routine/checklist', 'Night checklist'); await d.waitFor(() => document.querySelectorAll('.night .step').length === 12, null, '12 steps'); await d.see('Isha isn’t logged'); await d.press('Stretch', 2); await has('ticks', `${n}stretch`, r => r?.value === 1);
+    const today = await day(d), n = `${today}|night|`; await go('routine/checklist', 'Night checklist'); await d.waitFor(() => document.querySelectorAll('.night .step').length === 12, null, '12 steps'); await d.see('Isha isn’t logged'); await d.press('Stretch', 2); await has('ticks', `${today}|stretch`, r => r?.value === 1);
     await seed(d, { salah: [{ id: `${today}|isha`, date: today, prayer: 'isha', status: 'jamaat' }], ticks: [{ id: `${today}|dhikr|sleep`, date: today, item: 'dhikr|sleep', value: 1, counts: { wudu: 1, kursi: 1, baqarah: 1, quls: 3 } }] }); await d.see('Isha is logged. Witr isn’t yet'); await d.waitFor(() => document.querySelectorAll('.night .tick[aria-checked=true]').length === 3); await d.press('Pray if not done'); await sleep(200); assert.ok(!await row(d, 'ticks', `${n}pray`)); // it follows what’s logged
     await d.tap('Edit checklist'); await starts('Skincare'); await inSheet('Remove'); await closed(); await d.type('Add a step', 'Fake step'); await d.tap('Add'); await d.see('Fake step'); await go('routine/checklist', 'Night checklist'); await d.press('Fake step'); await d.waitFor(() => document.querySelectorAll('.night .tick[aria-checked=true]').length === 4); await go('routine', 'Routine'); await d.see('4 of 12');
   });
@@ -142,9 +156,11 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
 
     await it('a quit date arrives by itself, and the 2-week place opens day by day', async () => {
       await clock('2030-10-20T19:00:00Z'); await open('today'); await seed(d, { habits: [{ id: 'q', name: 'Fake quit', kind: 'quit', quitDate: '2030-10-22' }, good('a', '2030-10-14'), good('b', '2030-10-20'), good('c', '2030-10-20'), { id: 'w', name: 'Fake w', kind: 'good' }], ticks: ticked('a', '2030-10-14', upTo(6)) }); // over the October change
-      await open('habits'); await d.see('In 2 days'); for (const [date, text] of [['21', 'Tomorrow'], ['22', 'Day 1'], ['23', '1 day clean'], ['28', '6 days clean']]) { await jump(`2030-10-${date}T19:00:00Z`, 'habits'); await d.see(text); }
-      for (const n of [20, 21, 22, 23, 25, 26, 27]) await d.run(async day => { const { db } = await import('./js/core/db.js'); await db.put('ticks', { id: `${day}|habit|a`, date: day, item: 'habit|a', value: 1 }); }, `2030-10-${n}`); // the 24th was missed
+      await open('habits'); await d.see('In 2 days'); for (const [date, text] of [['21', 'Tomorrow'], ['22', 'Day 1'], ['23', '1 day clean'], ['27', '5 days clean']]) { await jump(`2030-10-${date}T19:00:00Z`, 'habits'); await d.see(text); }
+      for (const n of [20, 21, 22, 23, 25, 26]) await d.run(async day => { const { db } = await import('./js/core/db.js'); await db.put('ticks', { id: `${day}|habit|a`, date: day, item: 'habit|a', value: 1 }); }, `2030-10-${n}`); // the 24th was missed
       await d.see('3 of 3 places used'); await d.see('Fake a has 1 day to go'); await d.press('Fake a'); await d.see('3 of 4 places used'); await d.tap('Start'); await d.see('4 of 4 places used');
+      await jump('2030-12-05T19:00:00Z', 'habits'); await d.see('4 of 4 places used'); await d.see('Missed 38 days running'); // weeks of misses later, it's still open
+      await go('habits/habit/a', 'Fake a'); await d.see('stays open'); await d.run(async () => { const { db } = await import('./js/core/db.js'); for (const t of await db.all('ticks')) await db.delete('ticks', t.id); }); await go('habits', 'Habits'); await d.see('4 of 4 places used'); // and if old ticks are corrected away
     });
 
     await it('wake times: winter, summer, and the morning and night cards on Today', async () => {

@@ -30,7 +30,7 @@ const EXERCISE = {
   id: ID, name: need(text()), sets: need(list(SET, 10)), restSeconds: range(1200, '[90, 120]'), restLabel: text(60),
   stepKg: num(0.25, 20), step: oneOf('fixed', 'smallest', 'none'), notes: text(500), supersetWith: text(60),
 };
-const MINIMUM = { exerciseId: need(text(60)), sets: need(list(SET, 10)), notes: text(500) };
+const MINIMUM = { exerciseId: need(text(60)), sets: list(SET, 10), notes: text(500) };
 const SESSION = {
   id: ID, name: need(text()), focus: text(), minutes: int(5, 300), notes: text(1000),
   exercises: need(list(EXERCISE, 30)), minimumMinutes: int(5, 120), minimum: list(MINIMUM, 15),

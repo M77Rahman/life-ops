@@ -37,6 +37,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
       hifzPages: [1, 2].map(n => ({ id: `1-00${n}`, para: 1, n, page: 900 + n, known: false })), teacherLog: [{ id: 'tl', date: today, heard: 'Fake lesson', said: '', work: '' }], knowledgeLog: [{ id: 'kl', date: today, topic: 'Fake topic', minutes: 20, learnt: 'Fake', willDo: '' }],
       fasts: [{ id: today, date: today, status: 'fasted', kind: 'sunnah', notes: '', reason: '', for: null }], seasons: [{ id: 'sr', kind: 'ramadan', start: await day(d, 30), end: await day(d, 59) }], settings: [{ id: 'sunnahs', value: [{ id: 'x', text: 'Fake sunnah' }] }],
     });
+    await d.run(async day => { const { db } = await import('./js/core/db.js'), { PLAN } = await import('./js/logic/gym-plan.js'); await db.put('gymPlans', structuredClone(PLAN)); await db.put('cardio', { id: 'ca', date: day, kind: 'bike', minutes: 25, notes: '' }); for (const [kind, value] of [['weight', 100], ['waist', 100], ['5k', 1800]]) await db.put('measures', { id: `${day}|${kind}`, date: day, kind, value }); }, today);
     const tap = t => () => d.tap(t), row = t => () => d.waitFor(t => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.startsWith(t)); b?.click(); return !!b; }, t, `"${t}"`);
     const first = () => d.waitFor(() => { const b = document.querySelector('button.row'); b?.click(); return !!b; });
     const forms = [
@@ -50,6 +51,8 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
       ['deen/hifz/para-1', 'Para 1', tap('Edit page numbers and target'), 'I already know up to page (optional)'], ['deen/hifz/para-1', 'Para 1', row('901'), 'Page number in your mushaf'], ['deen/hifz/teacher', 'Teacher log', tap('Log a lesson'), 'What they said (optional)'], ['deen/hifz/teacher', 'Teacher log', row('Fake lesson'), 'What your teacher heard'],
       ['deen/knowledge', 'Knowledge', tap('Log a session'), 'What I learnt'], ['deen/knowledge', 'Knowledge', row('Fake topic'), 'What you studied'], ['deen/fasting', 'Fasting', tap('Log a fast'), 'Note (optional)'],
       ['deen/sunnah', 'Sunnah of the week', first, 'Text'], ['deen/ramadan', 'Ramadan', tap('Edit dates and goal'), 'Khatm goal (optional)'],
+      ['body/weight', 'Weight', first, 'Weight (kg)'], ['body/weight', 'Weight', tap('Add an earlier one'), 'Weight (kg)'], ['body/waist', 'Waist', first, 'Waist (cm)'], ['body/performance', 'Performance', row('Bike'), 'Notes (optional)'], ['body/performance', 'Performance', tap('Log cardio'), 'Notes (optional)'],
+      ['body/performance', 'Performance', row('30:00'), 'Time (minutes:seconds)'], ['body/performance', 'Performance', tap('Add an earlier day'), 'Steps'], ['body/food/edit', 'Edit food ticks', first, 'Text'], ['body/plan/push', 'Push', first, 'Exercise'], ['body/plan/push', 'Push', tap('Add an exercise'), 'Form notes'],
     ];
     for (const [i, [hash, title, show, field]] of forms.entries()) {
       await go(hash, title); await show(); const was = await val(field);

@@ -3,7 +3,7 @@ process.env.TZ = 'Europe/London';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDays, appDay } from '../../js/core/dates.js';
-import { run, slots, promises, clean, spans, turnOn, turnOff, going, waiting, wasOn, doneDays, timeLeft, clock, openUrge, suggest, TIMER, weekTarget, onTarget, screenPlan, hm } from '../../js/logic/habits.js';
+import { run, slots, justHeld, needsHabit, promises, clean, spans, turnOn, turnOff, going, waiting, wasOn, doneDays, timeLeft, clock, openUrge, suggest, TIMER, weekTarget, onTarget, screenPlan, hm } from '../../js/logic/habits.js';
 
 const D = '2030-06-03', at = n => addDays(D, n), days = (...n) => new Set(n.map(at)), upTo = n => Array.from({ length: n }, (_, i) => i);
 const good = (id, from = D, over = {}) => ({ id, name: `Fake ${id}`, kind: 'good', createdAt: `${from}T12:00:00Z`, periods: [{ from, to: null }], ...over });
@@ -32,25 +32,56 @@ test('best and total survive a broken run', () => {
   const x = run(good('a'), days(0, 1, 2, 3, 4, 10, 11), at(11)); assert.deepEqual([x.run, x.best, x.total, x.held], [2, 5, 7, false]);
 });
 
-test('unlocking: 3 places, and a 4th opens on the day one habit reaches 2 weeks', () => {
+const open = (done, n, over) => slots([good('a', D, over)], new Map([['a', new Set(done.map(at))]]), at(n)).total === 4;
+const but = (n, ...missed) => upTo(n).filter(i => !missed.includes(i));
+
+test('unlocking: 3 places, and a 4th opens when one habit has held for 14 days', () => {
   const habits = ['a', 'b', 'c'].map(i => good(i)), place = n => slots(habits, new Map([['a', new Set(upTo(n).map(at))]]), at(n - 1));
-  assert.deepEqual([place(13).total, place(13).free, place(13).closest], [3, 0, { name: 'Fake a', run: 13, left: 1 }]);
+  assert.deepEqual([place(13).total, place(13).free, place(13).closest], [3, 0, { name: 'Fake a', left: 1 }]);
   assert.deepEqual([place(14).total, place(14).free], [4, 1]);
   assert.deepEqual([slots([], new Map(), D).free, slots(habits.slice(0, 2), new Map(), D).free], [3, 1]);
+  assert.ok(!open(upTo(12), 11)); assert.ok(!open(upTo(12), 12)); // 12 done, but it hasn't been 14 days
 });
 
-test('unlocking: a single miss adds a day, missing twice starts the 2 weeks again', () => {
-  const held = (done, n) => slots([good('a')], new Map([['a', new Set(done.map(at))]]), at(n)).total === 4;
-  const one = upTo(15).filter(n => n !== 6); assert.ok(!held(one.slice(0, -1), 13)); assert.ok(held(one, 14)); // 14 days done by day 15
-  const two = upTo(21).filter(n => n !== 6 && n !== 7); assert.ok(!held(two, 20)); assert.ok(held([...two, 21], 21)); // counted from day 9
+test('unlocking: 12 of the last 14 days, never two misses in a row', () => {
+  assert.ok(open(but(14, 6), 13)); assert.ok(open(but(14, 3, 9), 13)); // one or two misses are fine
+  assert.ok(!open(but(14, 2, 6, 10), 13)); assert.ok(!open(but(16, 2, 6, 10), 15)); assert.ok(open(but(17, 2, 6, 10), 16)); // 11 of 14: wait until the first miss is over 14 days old
+  assert.ok(!open(but(14, 6, 7), 13)); assert.ok(!open(but(20, 6, 7), 19)); assert.ok(open(but(21, 6, 7), 20)); // 12 of 14, but two in a row
+  assert.ok(!open(but(14, 0, 1), 13)); assert.ok(open(but(15, 0, 1), 14)); // the first two days missed
 });
 
-test('unlocking: a place stays open after a slip, a stop, or another unlock', () => {
+test('unlocking: today joins in once it’s ticked or over', () => {
+  assert.ok(!open(upTo(13), 13)); assert.ok(open(upTo(13), 14)); // day 14 was missed, which is allowed
+  assert.ok(!open(but(13, 12), 13)); assert.ok(!open(but(13, 12), 14)); assert.ok(open(but(14, 12), 13)); // yesterday missed: today decides it
+});
+
+test('unlocking: how far there is to go', () => {
+  const p = (done, n) => { const x = run(good('a'), new Set(done.map(at)), at(n)); return [x.recent, x.days, x.left]; };
+  assert.deepEqual(p([], 0), [0, 0, 14]); assert.deepEqual(p([0], 0), [1, 1, 13]); assert.deepEqual(p(upTo(13), 13), [13, 13, 1]);
+  assert.deepEqual(p(but(13, 2, 6, 10), 13), [10, 13, 4]); // today and 3 more days
+  assert.deepEqual(p(but(10, 8, 9), 10), [8, 10, 13]); // missed twice running
+  const often = but(30, 2, 5, 8, 11, 14, 17, 20, 23, 26); assert.deepEqual(p(often, 29), [10, 14, 5]); // a longer one looks back 14 days only
+  for (const [done, n] of [[but(13, 2, 6, 10), 13], [but(10, 8, 9), 10], [often, 30], [[], 3]]) { // and the promise comes true
+    const { left } = run(good('a'), new Set(done.map(at)), at(n)), all = new Set(done.map(at)); let d = n;
+    for (let i = 0; i < left; i++, d++) { assert.ok(!run(good('a'), all, at(d)).held, `${n} ${i}`); all.add(at(d)); } assert.ok(run(good('a'), all, at(d - 1)).held);
+  }
+});
+
+test('unlocking: once a place opens it stays open', () => {
   const two = new Set(upTo(14).map(at)), m = new Map([['a', two], ['b', two]]);
   assert.equal(slots([good('a')], m, at(40)).total, 4); // slipped since
-  assert.deepEqual([slots([turnOff(good('a'), two, at(20))], m, at(40)).total, slots([turnOff(good('a'), two, at(20))], m, at(40)).free], [4, 4]);
+  assert.deepEqual([slots([turnOff(good('a'), two, at(20))], m, at(40)).total, slots([turnOff(good('a'), two, at(20))], m, at(40)).free], [4, 4]); // stopped since
   assert.equal(slots([good('a'), good('b')], m, at(14)).total, 5);
   assert.equal(slots([{ ...good('a'), kind: 'core' }], m, at(14)).total, 3); // core habits don't use or open places
+  assert.deepEqual(justHeld([good('a'), good('b', D, { heldOn: at(13) }), good('c')], m, at(13)).map(h => h.id), ['a']); // noted once
+  assert.ok(!open(but(14, 2, 6, 10), 13)); assert.ok(open(but(14, 2, 6, 10), 13, { heldOn: at(13) })); // even if old ticks are corrected later
+});
+
+test('“I gave in” needs a habit whenever there is a bad or quit one', () => {
+  const bad = { id: 'x', kind: 'bad' }, quit = { id: 'y', kind: 'quit', quitDate: D }, core = { id: 'c', kind: 'core' }, need = (habits, result, habitId = null) => needsHabit(habits, { result, habitId });
+  assert.ok(need([bad], 'gave')); assert.ok(need([core, quit], 'gave')); assert.ok(need([bad, quit], 'gave', 'gone')); assert.ok(need([bad, core], 'gave', 'c')); // a good habit isn't what you gave in to
+  for (const r of ['passed', 'swapped', null]) assert.ok(!need([bad, quit], r));
+  assert.ok(!need([bad, quit], 'gave', 'y')); assert.ok(!need([core], 'gave')); assert.ok(!need([], 'gave')); assert.ok(!need([{ ...bad, archived: true }], 'gave')); assert.ok(!need([{ ...bad, archived: true }, quit], 'gave', 'x')); // an old one on a stopped habit
 });
 
 test('starting, stopping and starting again: time off isn’t a miss, and it’s a new run', () => {

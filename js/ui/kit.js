@@ -80,10 +80,10 @@ export function Field({ label, hint, ...p }) {
   const id = useMemo(() => `f${++fieldId}`, []);
   return html`<div class="field"><label for=${id}>${label}</label><input id=${id} autocomplete="off" ...${p} />${hint && html`<small>${hint}</small>`}</div>`;
 }
-export function FilePick({ children, onFile, busy }) {
-  // No "accept" filter: iOS greys out file types it doesn't recognise.
-  return html`<label class=${`btn ${busy ? 'busy' : ''}`}><${Icon} name="file" /><span>${children}</span>
-    <input type="file" class="hidden-input" disabled=${busy} onChange=${e => { const f = e.target.files[0]; e.target.value = ''; if (f) onFile(f); }} /></label>`;
+export function FilePick({ children, onFile, busy, accept }) {
+  // No "accept" filter unless it's for photos: iOS greys out file types it doesn't recognise.
+  return html`<label class=${`btn ${busy ? 'busy' : ''}`}><${Icon} name=${accept ? 'camera' : 'file'} /><span>${children}</span>
+    <input type="file" class="hidden-input" accept=${accept} disabled=${busy} onChange=${e => { const f = e.target.files[0]; e.target.value = ''; if (f) onFile(f); }} /></label>`;
 }
 export function Choice({ label, value, options, onChange }) {
   return html`<div class="choice" role="radiogroup" aria-label=${label}>${options.map(([v, text]) => html`
