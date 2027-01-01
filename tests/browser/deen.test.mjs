@@ -18,7 +18,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   const s = await serve();
   let d;
   t.after(async () => { await d?.stop(); await s.stop(); });
-  const open = async hash => { await d.goto('about:blank'); await d.goto(`${s.url}#/${hash}`); await d.see('More'); };
+  const open = async hash => { await d.rest(); await d.goto('about:blank'); await d.goto(`${s.url}#/${hash}`); await d.see('More'); };
   const go = async (hash, see) => { await d.run(h => { location.hash = `#/${h}`; }, hash); await d.waitFor(t => document.querySelector('h1')?.innerText.trim() === t, see, `the ${see} page`); };
   const it = (name, fn) => t.test(name, async () => { await d?.stop(); d = await launch(engine); await open('today'); await fn(); if (d.errors) assert.deepEqual(d.errors, []); });
   const val = async label => (await d.waitFor(l => { const i = document.getElementById([...document.querySelectorAll('.sheet .field label')].find(e => e.innerText === l)?.htmlFor); return i && { v: i.value }; }, label, `a field called "${label}"`)).v;
@@ -34,6 +34,8 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
       tasks: [{ id: 't', title: 'Fake task', priority: 2, date: today, status: 'open', area: '', moves: 0 }], weeklyTargets: [{ id: 'w', title: 'Fake target', amount: 3, unit: 'times', area: '' }],
       habits: [{ id: 'h', name: 'Fake habit', kind: 'core' }], lifeDates: [{ id: 'l', title: 'Fake date', date: today }], dayPlans: [{ id: today, date: today, blocks: [{ id: 'b', title: 'Fake block', start: '09:00', end: '10:00' }] }],
       salah: [{ id: `${today}|asr`, date: today, prayer: 'asr', status: 'missed' }], khatms: [{ id: 'k', startDate: today, startPage: 1, totalPages: 100 }], quranLog: [{ id: 'q', date: today, kind: 'listen', what: 'Fake listening', minutes: 5 }],
+      hifzPages: [1, 2].map(n => ({ id: `1-00${n}`, para: 1, n, page: 900 + n, known: false })), teacherLog: [{ id: 'tl', date: today, heard: 'Fake lesson', said: '', work: '' }], knowledgeLog: [{ id: 'kl', date: today, topic: 'Fake topic', minutes: 20, learnt: 'Fake', willDo: '' }],
+      fasts: [{ id: today, date: today, status: 'fasted', kind: 'sunnah', notes: '', reason: '', for: null }], seasons: [{ id: 'sr', kind: 'ramadan', start: await day(d, 30), end: await day(d, 59) }], settings: [{ id: 'sunnahs', value: [{ id: 'x', text: 'Fake sunnah' }] }],
     });
     const tap = t => () => d.tap(t), row = t => () => d.waitFor(t => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.startsWith(t)); b?.click(); return !!b; }, t, `"${t}"`);
     const forms = [
@@ -42,6 +44,9 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
       ['today/dates', 'Big dates', row('Fake date'), 'Name'], ['today/blocks', 'Time blocks', tap('Save as a template too'), 'Template name'], ['journal', 'Journal', tap('Change the questions'), 'Question 1'],
       ['deen/makeup', 'Make-up list', row('Asr'), 'Reason'], ['deen', 'Deen', tap('Log listening'), 'What you listened to'], ['deen', 'Deen', tap('I’m on page…'), 'Last page you finished'],
       ['deen/quran', 'Quran', row('Fake listening'), 'What you listened to'], ['deen/quran', 'Quran', tap('Edit khatm'), 'Pages in your mushaf'],
+      ['deen/hifz/para-1', 'Para 1', tap('Edit page numbers and target'), 'I already know up to page (optional)'], ['deen/hifz/para-1', 'Para 1', row('901'), 'Page number in your mushaf'], ['deen/hifz/teacher', 'Teacher log', tap('Log a lesson'), 'What they said (optional)'], ['deen/hifz/teacher', 'Teacher log', row('Fake lesson'), 'What your teacher heard'],
+      ['deen/knowledge', 'Knowledge', tap('Log a session'), 'What I learnt'], ['deen/knowledge', 'Knowledge', row('Fake topic'), 'What you studied'], ['deen/fasting', 'Fasting', tap('Log a fast'), 'Note (optional)'],
+      ['deen/sunnah', 'Sunnah of the week', () => d.waitFor(() => { const b = document.querySelector('button.row'); b?.click(); return !!b; }), 'Text'], ['deen/ramadan', 'Ramadan', tap('Edit dates and goal'), 'Khatm goal (optional)'],
     ];
     for (const [i, [hash, title, show, field]] of forms.entries()) {
       await go(hash, title); await show(); const was = await val(field);

@@ -19,4 +19,4 @@ Personal life PWA for iPhone, served by GitHub Pages at `/life-ops/`. `SPEC.md` 
 - App updates and imports never overwrite the user's edits or logged sets.
 - One-per-day records use fixed ids (`date|thing`). Streaks and averages are calculated, never stored. Money is whole pence. Days are local `YYYY-MM-DD` from `dates.js`; "today" is always `lifeDay()` from `prayer.js`.
 - Forms call `useTyping(...)` so an update can't reload them. Pop-ups use `Sheet` with a `draft`, and clear the draft only after the save succeeds.
-- Never write Arabic or religious text from memory: cite a verified source or leave a marked placeholder.
+- Never write Arabic or religious text from memory: cite a verified source or leave a marked placeholder. Arabic lives only in `js/logic/texts.js`, and its fingerprints in `tests/unit/deen4.test.mjs`.

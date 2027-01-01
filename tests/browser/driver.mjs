@@ -48,6 +48,8 @@ class Driver {
       i.focus(); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); return true;
     }, [label, value], `a field called "${label}"`);
   }
+  // Lets the last tap finish saving, as it would between a real tap and leaving.
+  rest() { return this.run(async () => { const { db } = await import('/life-ops/js/core/db.js'); await db.settled(); }).catch(() => {}); }
   // bytes: array of numbers, or text
   choose(name, content) {
     return this.waitFor(([n, c]) => {

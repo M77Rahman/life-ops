@@ -37,7 +37,7 @@ function View({ route: [id, page, sub] }) {
   if (id === 'today') return html`<${Today} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
   if (id === 'plan') return html`<${Plan} />`;
   if (id === 'journal') return html`<${Journal} page=${page} key=${page} />`;
-  if (id === 'deen') return html`<${Deen} page=${page} key=${page} />`;
+  if (id === 'deen') return html`<${Deen} page=${page} sub=${sub} key=${page} />`;
   if (id === 'settings') return html`<${Settings} page=${page} key=${page} />`;
   const s = SECTIONS.find(s => s.id === id);
   if (!s) return html`<${More} />`;

@@ -1,28 +1,40 @@
 import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Chips, Select, Sheet, Note, ErrorNote, Tick } from '../ui/kit.js';
 import { useDay, useNow } from '../ui/day.js';
 import { db } from '../core/db.js';
-import { addDays, isDay, formatDay } from '../core/dates.js';
+import { addDays, isDay, formatDay, mondayOf } from '../core/dates.js';
 import { prayer, timesFor, nextPrayer, showTime, londonDay, onLondonTime, readSettings, TIMES, METHODS, HIGH_LATITUDE, SHAFAQ, ANGLES, MAX_ADJUST } from '../core/prayer.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { PRAYERS } from '../logic/day.js';
 import { dayName } from '../logic/tasks.js';
 import { SUNNAH, WITR, byDay, complete, streak, score, prayed, toMakeUp, madeUp, notLogged, prayerName, readId, addPages, khatm, pagesUpTo } from '../logic/deen.js';
-import { DayBar, Salah, StatusPicker, ReasonSheet, logStatus } from './salah-ui.js';
+import { DayBar, Salah, StatusPicker, ReasonSheet, logStatus, tapWitr } from './salah-ui.js';
+import { current, phase, fastDay, taraweehNight, isFriday, fastsOwed, learned, LEARN } from '../logic/dhikr.js';
+import { HifzCard, Hifz } from './hifz.js';
+import { DhikrCard, Dhikr, FridayCard, SunnahCard, SunnahPage, Knowledge, Fasting } from './dhikr.js';
+import { RamadanDay, Ramadan, Umrah, UMRAH, ReturnToday, seasonDetail } from './seasons.js';
 
 const short = { weekday: 'short', day: 'numeric', month: 'short' };
 const back = { to: 'deen', label: 'Deen' };
 
 // Every Deen record, gathered once. undefined until it has loaded.
 const useDeen = () => useLive(async () => {
-  const [salah, quran, ticks, khatms] = await Promise.all([db.all('salah'), db.all('quranLog'), db.all('ticks'), db.all('khatms')]);
-  return { salah, quran, khatms, days: byDay({ salah, quran, ticks }), active: khatms.find(k => !k.finishedOn && !k.stoppedOn) ?? null };
-}, ['salah', 'quranLog', 'ticks', 'khatms']);
+  const [salah, quran, ticks, khatms, fasts, seasons] = await Promise.all(['salah', 'quranLog', 'ticks', 'khatms', 'fasts', 'seasons'].map(s => db.all(s)));
+  return { salah, quran, khatms, fasts, seasons, days: byDay({ salah, quran, ticks, fasts }), active: khatms.find(k => !k.finishedOn && !k.stoppedOn) ?? null };
+}, ['salah', 'quranLog', 'ticks', 'khatms', 'fasts', 'seasons']);
+function Season({ what: What, ...p }) { const all = useDeen(); return all && html`<${What} all=${all} ...${p} />`; }
 
-export function Deen({ page }) {
+export function Deen({ page, sub }) {
   const today = useDay();
   if (page === 'times') return html`<${Page} title="Prayer times" back=${back}><${Times} /></${Page}>`;
   if (page === 'makeup') return html`<${Page} title="Make-up list" back=${back}><${MakeUp} today=${today} /></${Page}>`;
   if (page === 'quran') return html`<${Page} title="Quran" back=${back}><${Quran} today=${today} /></${Page}>`;
+  if (page === 'hifz') return html`<${Hifz} key=${sub} sub=${sub} today=${today} />`;
+  if (page === 'dhikr') return html`<${Dhikr} key=${sub} id=${sub} today=${today} />`;
+  if (page === 'sunnah') return html`<${Page} title="Sunnah of the week" back=${back}><${SunnahPage} today=${today} /></${Page}>`;
+  if (page === 'knowledge') return html`<${Page} title="Knowledge" back=${back}><${Knowledge} today=${today} /></${Page}>`;
+  if (page === 'fasting') return html`<${Page} title="Fasting" back=${back}><${Fasting} today=${today} /></${Page}>`;
+  if (page === 'ramadan') return html`<${Page} title="Ramadan" back=${sub ? { to: 'deen/ramadan', label: 'Ramadan' } : back}><${Season} what=${Ramadan} key=${sub} today=${today} sub=${sub} /></${Page}>`;
+  if (page === 'umrah') return html`<${Page} title=${UMRAH[sub] ?? 'Umrah'} back=${UMRAH[sub] ? { to: 'deen/umrah', label: 'Umrah' } : back}><${Season} what=${Umrah} key=${sub} today=${today} sub=${sub} /></${Page}>`;
   const past = isDay(page) && page < today;
   return html`<${Day} key=${past ? page : 'now'} day=${past ? page : today} today=${today} />`;
 }
@@ -30,16 +42,25 @@ export function Deen({ page }) {
 function Day({ day, today }) {
   const all = useDeen(), now = day === today;
   const d = all?.days.get(day), owed = all ? toMakeUp(all.salah).length : 0, gaps = all ? notLogged(all.salah, today).length : 0, extra = score(d);
+  const learnt = useLive(async () => learned(await db.all('knowledgeLog'), mondayOf(today)), ['knowledgeLog'], [today]);
+  const ramadan = all && current(all.seasons, 'ramadan', day), umrah = all && current(all.seasons, 'umrah', day), fasts = all ? fastsOwed(all.fasts).length : 0;
   return html`<${Page} title=${now ? 'Deen' : formatDay(day)} back=${!now && back}>
     <${DayBar} day=${day} today=${today} base="deen" />
     ${now && !onLondonTime() && html`<${Note} title="These are London times">Your phone is set to another time zone.</${Note}>`}
     ${all && (now ? html`<${Streak} days=${all.days} today=${today} />` : complete(d) && html`<p class="good-text">A full day: salah, Quran and hifz.</p>`)}
+    ${ramadan && (fastDay(ramadan, day) || taraweehNight(ramadan, day)) && html`<${RamadanDay} s=${ramadan} d=${d} day=${day} />`}
+    ${umrah && phase(umrah, day).at === 'return' && html`<${ReturnToday} day=${day} d=${d} />`}
     <${Salah} day=${day} today=${today} />
-    ${all && html`<${SunnahWitr} d=${d} day=${day} today=${today} /><${Pages} all=${all} day=${day} today=${today} /><${Hifz} done=${d?.hifz} day=${day} />
+    ${all && html`<${SunnahWitr} d=${d} day=${day} today=${today} /><${Pages} all=${all} day=${day} today=${today} /><${HifzCard} done=${d?.hifz} day=${day} today=${today} />
+    ${now && html`<${DhikrCard} d=${d} />`}${isFriday(day) && html`<${FridayCard} d=${d} day=${day} />`}<${SunnahCard} d=${d} day=${day} />
     <${Card}><div class="between"><h2>Extra score</h2><b class="score">${extra.total}</b></div>
-      <p class="muted">${extra.parts.length ? extra.parts.map(([name, n]) => `${name} ${n}`).join(', ') : 'One point each for jamaat, mosque, each sunnah, witr, pages after the first, and listening.'}</p></${Card}>
+      <p class="muted">${extra.parts.length ? extra.parts.map(([name, n]) => `${name} ${n}`).join(', ') : 'One point each for jamaat, mosque, each sunnah, witr, pages after the first, listening, each finished dhikr set, and the other extras.'}</p></${Card}>
     <${Card} class="rows"><${LinkRow} to="deen/makeup" title="Make-up list" detail=${[owed ? `${owed} to make up` : 'Nothing to make up', gaps && `${plural(gaps, 'day')} not fully logged`].filter(Boolean).join(', ')} />
       <${LinkRow} to="deen/quran" title="Khatm and listening" detail=${all.active ? `Page ${khatm(all.active, all.quran, today).done} of ${all.active.totalPages}` : 'No khatm started'} />
+      <${LinkRow} to="deen/hifz" title="Hifz" detail="Page map, order and teacher log" />
+      <${LinkRow} to="deen/knowledge" title="Knowledge" detail=${`${learnt ?? 0} of ${LEARN.times} sessions this week`} />
+      <${LinkRow} to="deen/fasting" title="Fasting" detail=${fasts ? `${fasts} to make up` : 'Log a fast'} />
+      <${LinkRow} to="deen/ramadan" title="Ramadan" detail=${seasonDetail(ramadan, day)} /><${LinkRow} to="deen/umrah" title="Umrah" detail=${seasonDetail(umrah, day)} />
       <${LinkRow} to="deen/times" title="Prayer times" detail="Coming days, method and adjustments" /></${Card}>`}
   </${Page}>`;
 }
@@ -58,8 +79,8 @@ function SunnahWitr({ d, day, today }) {
   return html`<${Card}><div class="between"><h2>Sunnah</h2><small>${n} of 12 rak’ahs</small></div>
     <div>${SUNNAH.map(([id, label, r]) => html`<${Tick} key=${id} label=${label} detail=${`${r} rak’ahs`} on=${!!d?.sunnah.has(id)}
       onChange=${on => go(db.update('ticks', `${day}|sunnah|${id}`, old => ({ ...old, date: day, item: `sunnah|${id}`, value: on ? r : 0 })))} />`)}
-      <${Tick} label="Witr" detail=${w && !prayed(w) ? WITR.find(([v]) => v === w.status)[1] : '3 rak’ahs, wajib'} on=${prayed(w)} onOpen=${() => setOpen(!open)}
-        onChange=${on => go(on ? logStatus(day, today, 'witr', 'ontime') : db.delete('salah', `${day}|witr`))} /></div>
+      <${Tick} label="Witr" detail=${w && !prayed(w) ? WITR.find(([v]) => v === w.status)[1] : '3 rak’ahs, wajib'} on=${prayed(w) || w?.status === 'madeup'} onOpen=${() => setOpen(!open)}
+        onChange=${on => go(tapWitr(day, today, on))} /></div>
     ${open ? html`<${StatusPicker} id="witr" day=${day} today=${today} log=${w} go=${go} />` : html`<button type="button" class="link" onClick=${() => setOpen(true)}>Missed witr?</button>`}
     <${ErrorNote} error=${error} /></${Card}>`;
 }
@@ -95,15 +116,6 @@ function UpToSheet({ k, id, logs, today, onClose }) {
   return html`<${Sheet} title="Where are you up to?" draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Last page you finished" hint="Today’s pages are worked out from this" inputmode="numeric" value=${draft.form.page} onInput=${e => draft.set({ page: e.target.value })} />
     <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}></form></${Sheet}>`;
-}
-
-// Hifz for the day. Revision that was due counts the same as a new page. Stage 4
-// works out which was due; until then you choose.
-function Hifz({ done, day }) {
-  const { go, error } = useWrites(), id = `${day}|hifz`;
-  return html`<${Card}><div class="between"><h2>Hifz</h2><small class=${done ? 'good-text' : ''}>${done ? 'Done' : 'Not done yet'}</small></div>
-    <${Chips} label="What was due?" value=${done} options=${[['new', 'New page'], ['revision', 'Scheduled revision']]} onChange=${v => go(v === done ? db.delete('ticks', id) : db.update('ticks', id, old => ({ ...old, date: day, item: 'hifz', value: 1, kind: v })))} />
-    <p class="muted">Either one counts. On a revision day, no new page is needed.</p><${ErrorNote} error=${error} /></${Card}>`;
 }
 
 // ---- make-up list ----

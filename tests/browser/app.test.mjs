@@ -21,7 +21,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   const s = await serve();
   let d;
   t.after(async () => { await d?.stop(); await s.stop(); });
-  const open = async (hash = '') => { await d.goto('about:blank'); await d.goto(s.url + hash); await d.see('More'); };
+  const open = async (hash = '') => { await d.rest(); await d.goto('about:blank'); await d.goto(s.url + hash); await d.see('More'); };
   const it = (name, fn) => t.test(name, async () => {
     await d?.stop(); s.overrides.clear(); d = await launch(engine); await open(); await fn();
     if (d.errors) assert.deepEqual(d.errors, []);
@@ -29,7 +29,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   const active = () => d.waitFor(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
 
   await it('every section and settings page opens, with nothing wider than the screen', async () => {
-    for (const p of ['today', 'today/blocks', 'today/habits', 'today/dates', 'today/ideas', 'today/2020-01-01', 'deen/2020-01-01', 'deen/times', 'deen/makeup', 'deen/quran', 'journal/past', 'journal/2020-01-01', 'plan', 'journal', 'deen', 'body', 'habits', 'routine', 'mind', 'money', 'life', 'review', 'more', 'settings', 'settings/about', 'settings/theme', 'settings/lock', 'settings/backup', 'settings/setup', 'settings/storage', 'nonsense']) {
+    for (const p of ['today', 'today/blocks', 'today/habits', 'today/dates', 'today/ideas', 'today/2020-01-01', 'deen/2020-01-01', 'deen/times', 'deen/makeup', 'deen/quran', 'deen/hifz', 'deen/hifz/para-30', 'deen/hifz/teacher', 'deen/hifz/order', 'deen/hifz/2020-01-01', 'deen/dhikr/fajr', 'deen/dhikr/morning', 'deen/dhikr/any', 'deen/dhikr/sleep', 'deen/sunnah', 'deen/knowledge', 'deen/fasting', 'deen/ramadan', 'deen/umrah', 'journal/past', 'journal/2020-01-01', 'plan', 'journal', 'deen', 'body', 'habits', 'routine', 'mind', 'money', 'life', 'review', 'more', 'settings', 'settings/about', 'settings/theme', 'settings/lock', 'settings/backup', 'settings/setup', 'settings/storage', 'nonsense']) {
       await d.run(p => { location.hash = `#/${p}`; }, p);
       await d.waitFor(() => document.querySelector('h1')?.innerText);
       assert.equal(await d.run(() => document.documentElement.scrollWidth <= innerWidth), true, p);

@@ -13,7 +13,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   const s = await serve();
   let d;
   t.after(async () => { await d?.stop(); await s.stop(); });
-  const open = async hash => { await d.goto('about:blank'); await d.goto(`${s.url}#/${hash}`); await d.see('More'); };
+  const open = async hash => { await d.rest(); await d.goto('about:blank'); await d.goto(`${s.url}#/${hash}`); await d.see('More'); };
   const go = hash => d.run(h => { location.hash = `#/${h}`; }, hash);
   const it = (name, fn) => t.test(name, async () => { await d?.stop(); d = await launch(engine); await open('today'); await fn(); if (d.errors) assert.deepEqual(d.errors, []); });
   const val = async label => (await d.waitFor(l => { const i = document.getElementById([...document.querySelectorAll('.field label')].find(e => e.innerText === l)?.htmlFor); return i && { v: i.value }; }, label, `a field called "${label}"`)).v;
