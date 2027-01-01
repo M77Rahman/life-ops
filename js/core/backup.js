@@ -111,6 +111,7 @@ export async function restoreBackup(backup, { database = db, safetyName = SAFETY
       for (const id of keys) if (!want.has(id)) ph.delete(id);
       if (![...want].every(id => keys.includes(id))) throw new Error('A photo did not restore');
     });
+    database.forgetAll();
   } catch (e) {
     if (added.length) {
       await database.tx(PHOTO_STORE, 'readwrite', async t => { for (const id of added) t.objectStore(PHOTO_STORE).delete(id); }).catch(() => {});

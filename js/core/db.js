@@ -40,7 +40,7 @@ async function upgrade(idb, tx, from, migrations) {
 export class Database {
   constructor(name = DB_NAME, migrations = MIGRATIONS) {
     this.name = name; this.migrations = migrations; this.version = latestVersion(migrations);
-    this.idb = null; this.listeners = new Set(); this.active = new Set(); this.leaving = false;
+    this.idb = null; this.listeners = new Set(); this.active = new Set(); this.leaving = false; this.beforeLeave = new Set(); this.unsaved = new Map();
   }
 
   // beforeUpgrade(oldIdb) must succeed (it saves the safety copy) or nothing is changed.
@@ -64,13 +64,41 @@ export class Database {
   patience = 8000;
 
   // A read left unfinished when a page goes away can block the next page's first
-  // save for good (seen in WebKit). Cancel reads and let writes finish.
+  // save for good (seen in WebKit). So can a half-done write. Cancel reads, and writes
+  // that are safe in localStorage; let other writes finish.
   leave() {
-    this.leaving = true;
-    for (const t of this.active) if (t.mode === 'readonly') try { t.abort(); } catch {}
+    this.leaving = true; // so typing goes to localStorage only: a write begun now can block the next page too
+    this.keepUnsaved();
+    const kept = new Set([...this.unsaved.values()].map(u => u.t));
+    for (const t of this.active) if (t.mode === 'readonly' || kept.has(t)) try { t.abort(); } catch {}
     this.close();
   }
-  comeBack() { this.leaving = false; }
+  // The same page shown again after being put away.
+  comeBack() {
+    this.leaving = false;
+    for (const save of [...this.beforeLeave]) save();
+    for (const { store, record } of [...this.unsaved.values()]) this.putNow(store, record).catch(console.error);
+  }
+
+  // A database save started as the page closes is often lost (WebKit lost every
+  // one of 60). localStorage writes at once, so unfinished saves wait there until
+  // the database has them, or until recover() puts them in on the next start.
+  keepUnsaved() {
+    for (const save of [...this.beforeLeave]) save();
+    for (const [key, { store, record }] of this.unsaved) try { localStorage.setItem(key, JSON.stringify({ store, record })); } catch {}
+  }
+  async recover() {
+    const mine = `${this.name}.unsaved.`, keys = Object.keys(localStorage).filter(k => k.startsWith(mine) && !this.unsaved.has(k));
+    for (const key of keys) {
+      let kept = null;
+      try { kept = JSON.parse(localStorage.getItem(key)); } catch {}
+      if (kept?.record?.id && this.idb.objectStoreNames.contains(kept.store)) await this.tx(kept.store, 'readwrite', async t => {
+        const os = t.objectStore(kept.store), old = await req(os.get(kept.record.id));
+        if (!old || (old.updatedAt ?? '') < kept.record.updatedAt) await req(os.put(kept.record));
+      });
+      localStorage.removeItem(key);
+    }
+  }
 
   connect() {
     return new Promise((ok, no) => {
@@ -115,12 +143,6 @@ export class Database {
       t.onabort = () => no(t.error ?? new DOMException('The change was cancelled', 'AbortError'));
     }).finally(() => this.active.delete(t));
     done.catch(() => {});
-    const work = async () => {
-      let out;
-      try { out = await fn(t); } catch (e) { try { t.abort(); } catch {} await done.catch(() => {}); throw e; }
-      await done;
-      return out;
-    };
     // If storage hasn't even begun in time, cancel and say so. The message can't
     // wait for the cancel to finish: WebKit holds that back too.
     const stuck = new Promise((_, no) => {
@@ -135,6 +157,12 @@ export class Database {
       t.objectStore(t.objectStoreNames[0]).count().onsuccess = () => clearInterval(timer);
       done.catch(() => {}).then(() => clearInterval(timer));
     });
+    const work = async () => {
+      let out;
+      try { out = await fn(t); } catch (e) { try { t.abort(); } catch {} await done.catch(() => {}); throw e; }
+      await done;
+      return out;
+    };
     return Promise.race([work(), stuck]);
   }
 
@@ -156,7 +184,32 @@ export class Database {
       return r;
     });
   }
-  delete(store, id) { return this.tx(store, 'readwrite', t => req(t.objectStore(store).delete(id))); }
+  // Reads and writes in one step, so quick taps can't undo each other.
+  // fn(old or null) returns the new record, or null to leave things alone.
+  update(store, id, fn) {
+    return this.tx(store, 'readwrite', async t => {
+      const os = t.objectStore(store), now = new Date().toISOString(), old = await req(os.get(id)) ?? null;
+      const next = fn(old);
+      if (!next) return old;
+      const r = { ...next, id, createdAt: old?.createdAt ?? now, updatedAt: now };
+      await req(os.put(r));
+      return r;
+    });
+  }
+  // For saving as you type. keepUnsaved() covers it if the app closes mid-save.
+  async putNow(store, record) {
+    const now = new Date().toISOString(), r = { ...record, createdAt: record.createdAt ?? now, updatedAt: now };
+    const key = this.unsavedKey(store, r.id), mine = { store, record: r };
+    this.unsaved.set(key, mine);
+    await this.tx(store, 'readwrite', t => { mine.t = t; return req(t.objectStore(store).put(r)); });
+    if (this.unsaved.get(key) === mine) this.forget(key);
+    return r;
+  }
+  unsavedKey(store, id) { return `${this.name}.unsaved.${store}.${id}`; }
+  // After a restore, words left from before it must not come back over the top.
+  forgetAll() { for (const k of Object.keys(localStorage)) if (k.startsWith(`${this.name}.unsaved.`)) this.forget(k); }
+  forget(key) { this.unsaved.delete(key); localStorage.removeItem(key); }
+  delete(store, id) { this.forget(this.unsavedKey(store, id)); return this.tx(store, 'readwrite', t => req(t.objectStore(store).delete(id))); }
 
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   changed(stores) { for (const fn of [...this.listeners]) fn(stores); }
@@ -189,6 +242,8 @@ export const readPhoto = (idb, id) => req(idb.transaction(PHOTO_STORE, 'readonly
 
 export const db = new Database();
 if (globalThis.document) {
+  // iOS hides the app before it closes it, so this is the moment to save typing.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') db.keepUnsaved(); });
   addEventListener('pagehide', () => db.leave());
-  addEventListener('pageshow', () => db.comeBack());
+  addEventListener('pageshow', e => { if (e.persisted) db.comeBack(); });
 }

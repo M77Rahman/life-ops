@@ -91,3 +91,74 @@ export function Choice({ label, value, options, onChange }) {
 }
 export const Switch = ({ label, detail, on, onChange }) => html`<label class="row"><span class="row-text"><b>${label}</b>${detail && html`<small>${detail}</small>`}</span>
   <input type="checkbox" class="switch" role="switch" checked=${on} onChange=${e => onChange(e.target.checked)} /></label>`;
+
+// Saves as you type: shortly after you stop, when you leave the screen, and when
+// the app is put away. `save(value)` must write straight away (db.putNow).
+export function useAutosave(save) {
+  const pending = useRef(null), timer = useRef(0), saveRef = useRef(save), [state, setState] = useState('');
+  saveRef.current = save;
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    if (!pending.current) return;
+    const { value } = pending.current;
+    pending.current = null;
+    setState('saving');
+    saveRef.current(value).then(() => { if (!pending.current) setState('saved'); }, e => {
+      pending.current ??= { value }; setState(e instanceof UserError ? e.message : 'This couldn’t be saved. Keep this screen open and try again.');
+    });
+  }, []);
+  const change = useCallback(value => {
+    pending.current = { value }; setState('saving');
+    clearTimeout(timer.current); timer.current = setTimeout(flush, 400);
+  }, []);
+  useEffect(() => { db.beforeLeave.add(flush); return () => { flush(); db.beforeLeave.delete(flush); }; }, []);
+  useTyping(state && state !== 'saved');
+  return { change, flush, state };
+}
+export const SaveState = ({ state }) => html`<p class="save-state" role="status">${state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state && html`<span class="bad-text">${state}</span>`}</p>`;
+
+// A form that survives the app closing. Kept in `meta`: this phone only, until you
+// save or cancel. undefined while loading.
+export function useDraft(key, start) {
+  const id = `draft.${key}`, [form, setForm] = useState(), [restored, setRestored] = useState(false);
+  const auto = useAutosave(value => db.putNow('meta', { id, value }));
+  useEffect(() => {
+    let live = true;
+    db.get('meta', id).then(d => { if (live) { setForm(d?.value ?? start); setRestored(!!d); } });
+    return () => { live = false; };
+  }, [key]);
+  const touched = useRef(false);
+  useTyping(touched.current);
+  const gone = useRef(false);
+  return {
+    form, restored,
+    set: patch => { if (gone.current) return; touched.current = true; setForm(f => { const n = { ...f, ...patch }; auto.change(n); return n; }); },
+    clear: async () => { gone.current = true; touched.current = false; auto.flush(); await db.delete('meta', id); },
+  };
+}
+
+// A panel from the bottom of the screen.
+export function Sheet({ title, onClose, children }) {
+  const ref = useRef();
+  useEffect(() => { const d = ref.current; d.showModal(); document.body.classList.add('sheet-open'); return () => { document.body.classList.remove('sheet-open'); d.close(); }; }, []);
+  return html`<dialog class="sheet" ref=${ref} aria-label=${title} onCancel=${e => { e.preventDefault(); onClose(); }}
+    onClick=${e => { if (e.target === ref.current) onClose(); }}><div class="sheet-in">
+    <div class="sheet-top"><h2 tabindex="-1" autofocus>${title}</h2><button type="button" class="btn small" onClick=${onClose}>Close</button></div>${children}</div></dialog>`;
+}
+
+// A tick that takes the first tap and ignores an accidental second one.
+export function Tick({ on, label, detail, onChange, onOpen }) {
+  const last = useRef(0);
+  const tap = () => { const n = Date.now(); if (n - last.current < 500) return; last.current = n; onChange(!on); };
+  return html`<div class="tick-row"><button type="button" class="tick" role="checkbox" aria-checked=${on ? 'true' : 'false'} aria-label=${label} onClick=${tap}><${Icon} name="tick" /></button>
+    ${onOpen ? html`<button type="button" class="tick-text" onClick=${onOpen}><span class=${on ? 'done' : ''}>${label}</span>${detail && html`<small>${detail}</small>`}</button>`
+      : html`<span class="tick-text" onClick=${tap}><span class=${on ? 'done' : ''}>${label}</span>${detail && html`<small>${detail}</small>`}</span>`}</div>`;
+}
+let areaId = 0;
+export function Area({ label, hint, value, onValue, rows = 2, ...p }) {
+  const id = useMemo(() => `a${++areaId}`, []), ref = useRef();
+  useEffect(() => { const t = ref.current; t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; }, [value]);
+  return html`<div class="field"><label for=${id}>${label}</label>${hint && html`<small>${hint}</small>`}<textarea id=${id} ref=${ref} rows=${rows} value=${value ?? ''} onInput=${e => onValue(e.target.value)} ...${p}></textarea></div>`;
+}
+export const Chips = ({ label, value, options, onChange }) => html`<div class="field"><span class="label">${label}</span><div class="chips" role="group" aria-label=${label}>${options.map(([v, t]) => html`
+  <button type="button" aria-pressed=${v === value ? 'true' : 'false'} onClick=${() => onChange(v)}>${t}</button>`)}</div></div>`;

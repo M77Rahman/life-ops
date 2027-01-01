@@ -29,11 +29,11 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   const active = () => d.waitFor(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
 
   await it('every section and settings page opens, with nothing wider than the screen', async () => {
-    for (const p of ['today', 'plan', 'journal', 'deen', 'body', 'habits', 'routine', 'mind', 'money', 'life', 'review', 'more', 'settings', 'settings/about', 'settings/theme', 'settings/lock', 'settings/backup', 'settings/setup', 'settings/storage', 'nonsense']) {
+    for (const p of ['today', 'today/blocks', 'today/habits', 'today/dates', 'today/ideas', 'today/2020-01-01', 'journal/past', 'journal/2020-01-01', 'plan', 'journal', 'deen', 'body', 'habits', 'routine', 'mind', 'money', 'life', 'review', 'more', 'settings', 'settings/about', 'settings/theme', 'settings/lock', 'settings/backup', 'settings/setup', 'settings/storage', 'nonsense']) {
       await d.run(p => { location.hash = `#/${p}`; }, p);
       await d.waitFor(() => document.querySelector('h1')?.innerText);
       assert.equal(await d.run(() => document.documentElement.scrollWidth <= innerWidth), true, p);
-      const small = await d.run(() => [...document.querySelectorAll('button,a,input:not(.hidden-input,.switch)')].filter(e => e.getBoundingClientRect().height < 44).map(e => e.innerText || e.type));
+      const small = await d.run(() => [...document.querySelectorAll('button,a,input:not(.hidden-input,.switch),textarea')].filter(e => e.getBoundingClientRect().height < 44).map(e => e.innerText || e.type));
       assert.deepEqual(small, [], `${p}: too small to tap`);
     }
     await d.run(() => { location.hash = '#/settings/storage'; });
@@ -88,8 +88,9 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await active(); await open();
     const old = await caches_(d);
     publish(s, 'broken'); s.overrides.set('css/app.css', 'not the listed file');
-    await d.run(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update().catch(() => {}); await new Promise(ok => setTimeout(ok, 1500)); });
-    assert.deepEqual(await caches_(d), old);
+    await d.run(async () => { const r = await navigator.serviceWorker.getRegistration(); window.tried = 0; r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { window.tried = w.state; }); }); await r.update().catch(() => {}); });
+    await d.waitFor(() => window.tried === 'redundant'); // the install was refused
+    await d.waitFor(async v => JSON.stringify((await caches.keys()).sort()) === v, JSON.stringify([...old].sort()), 'the broken version to be cleared away');
     assert.ok(!(await d.text()).includes('Update ready'));
     if (d.errors) d.errors = d.errors.filter(e => !/integrity/.test(e)); // the browser reports the mismatch we made
   });
@@ -150,7 +151,34 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.see('What was here before'); await d.see('before a restore');
     assert.equal(await d.run(() => document.querySelectorAll('.row .btn').length), 1); // a double tap made one safety copy
     await d.run(() => { location.hash = '#/settings/about'; }); await d.waitFor(() => [...document.querySelectorAll('input')].some(i => i.value === '150'));
-    await d.run(() => { location.hash = '#/today'; }); await d.see('stage 2'); await d.gone('Time to back up');
+    await d.run(() => { location.hash = '#/today'; }); await d.see('Top 3 tasks'); await d.gone('Time to back up');
+  });
+
+  await it('a download only counts as a backup once you confirm the file is there', async () => {
+    await d.run(() => { location.hash = '#/settings/backup'; }); await d.see('Protect with a password');
+    await d.run(() => { navigator.canShare = () => false; window.names = []; HTMLAnchorElement.prototype.click = function () { window.names.push(this.download); }; document.querySelector('.switch').click(); });
+    const never = () => d.run(() => /Last backup\s+Never/.test(document.body.innerText));
+    await d.see('Anyone who gets this file'); await d.tap('Make backup'); await d.see('Backup ready');
+    await d.tap('Save to Files'); await d.see('Is the file there?');
+    assert.equal((await d.run(() => window.names)).length, 1); assert.equal(await never(), true);
+    await d.tap('No'); await d.gone('Is the file there?'); assert.equal(await never(), true);
+    await d.tap('Save to Files'); await d.see('Is the file there?');
+    await open('#/settings/backup'); await d.see('Never'); // closing the app without answering isn't a yes
+    await d.run(() => { navigator.canShare = () => false; HTMLAnchorElement.prototype.click = () => {}; document.querySelector('.switch').click(); });
+    await d.see('Anyone who gets this file'); await d.tap('Make backup'); await d.tap('Save to Files'); await d.tap('Yes, it’s there'); await d.see('Backup saved'); await d.gone('Never');
+    // a share sheet that breaks falls back to a download, which needs the same yes
+    await d.tap('Done'); await d.run(() => { navigator.canShare = () => true; navigator.share = async () => { throw new Error('broken'); }; });
+    const before = await d.run(() => document.querySelector('.value').innerText);
+    await d.tap('Make backup'); await d.tap('Save to Files'); await d.see('Is the file there?');
+    assert.equal(await d.run(() => document.querySelector('.value').innerText), before);
+  });
+
+  if (engine === 'chromium') await it('tabs sit low on the screen and stay clear of the home indicator', async () => {
+    const cdp = await d.ctx.newCDPSession(d.p);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, bottom: 34 } });
+    await d.waitFor(() => getComputedStyle(document.querySelector('.tabs')).paddingBottom === '22px');
+    const gaps = await d.run(() => [...document.querySelectorAll('.tabs a')].map(a => { const r = document.createRange(); r.selectNodeContents(a); return Math.round(innerHeight - r.getBoundingClientRect().bottom); }));
+    for (const g of gaps) assert.ok(g >= 21 && g <= 30, `label ends ${g}px above the bottom`); // the indicator takes the lowest 13px or so
   });
 
   await it('data from a newer version is left alone, and can still be rescued', async () => {

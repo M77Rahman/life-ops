@@ -26,7 +26,7 @@ export function appDay(now = new Date(), { cutoff = '03:00', fajr = null } = {})
 }
 
 export function formatDay(day, opts = { weekday: 'long', day: 'numeric', month: 'long' }) {
-  return new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' }).format(utc(day));
+  return new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' }).format(utc(day)).replace(',', '');
 }
 export function formatMoment(iso) {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));

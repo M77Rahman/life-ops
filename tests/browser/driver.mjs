@@ -32,6 +32,15 @@ class Driver {
       els.at(-1).click(); return true;
     }, t, `something to tap called "${t}"`);
   }
+  // By its spoken name, for buttons that only show a symbol. times > 1 taps as fast as possible.
+  press(name, times = 1) {
+    return this.waitFor(([n, k]) => {
+      const b = [...document.querySelectorAll('button')].filter(e => e.getAttribute('aria-label') === n && !e.disabled).at(-1);
+      if (!b) return false;
+      for (let i = 0; i < k; i++) b.click();
+      return true;
+    }, [name, times], `a button named "${name}"`);
+  }
   type(label, value) {
     return this.waitFor(([l, v]) => {
       const lab = [...document.querySelectorAll('.field label')].find(e => e.innerText === l), i = lab && document.getElementById(lab.htmlFor);

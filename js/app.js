@@ -1,19 +1,21 @@
 import { render } from '../vendor/preact.js';
-import { html, useState, useEffect, useLive, useStore, useAction, Page, Card, Button, LinkRow, Note, ErrorNote, Icon } from './ui/kit.js';
+import { html, useState, useEffect, useStore, useAction, Page, Card, Button, LinkRow, ErrorNote, Icon } from './ui/kit.js';
 import { Locked } from './ui/locked.js';
 import { applyTheme } from './ui/theme.js';
 import { SECTIONS, TABS } from './sections/list.js';
 import { Settings } from './sections/settings.js';
+import { Today } from './sections/today.js';
+import { Plan } from './sections/plan.js';
+import { Journal } from './sections/journal.js';
 import { saveFile } from './sections/backup.js';
 import { db, openExisting } from './core/db.js';
 import { DB_NAME } from './core/schema.js';
 import { makeSafetyCopy } from './core/safety.js';
-import { buildBackup, backupDue, hasAnyData } from './core/backup.js';
-import { checkStorage, isInstalled } from './core/storage.js';
+import { buildBackup } from './core/backup.js';
+import { checkStorage } from './core/storage.js';
 import { lock } from './core/lock.js';
 import { updates } from './core/updates.js';
 import { currentRoute } from './core/router.js';
-import { appDay, formatDay } from './core/dates.js';
 
 function useRoute() {
   const [r, set] = useState(currentRoute());
@@ -21,26 +23,6 @@ function useRoute() {
   return r;
 }
 
-// The current day, kept right past midnight, clock changes and time in the background.
-function useDay() {
-  const [d, set] = useState(appDay());
-  useEffect(() => {
-    const f = () => set(appDay()), t = setInterval(f, 20000);
-    document.addEventListener('visibilitychange', f);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); };
-  }, []);
-  return d;
-}
-
-function Today() {
-  const day = useDay();
-  const due = useLive(async () => backupDue((await db.get('meta', 'lastBackup'))?.at, await hasAnyData()), null, [day]);
-  return html`<${Page} title=${formatDay(day)}>
-    ${!isInstalled() && html`<${Note} title="Add this to your Home Screen first">In Safari, tap Share, then Add to Home Screen, and open Life Ops from there. The Home Screen app keeps its own data, separate from Safari.</${Note}>`}
-    ${due && html`<${Note} tone="warn" title="Time to back up" actions=${html`<a class="btn small main" href="#/settings/backup">Back up</a>`}>Your data lives only on this phone. A weekly backup to Files keeps it safe.</${Note}>`}
-    <${Soon} stage=${2} />
-  </${Page}>`;
-}
 const Soon = ({ stage }) => html`<${Card}><p class="muted">This section is built in stage ${stage}.</p></${Card}>`;
 
 function More() {
@@ -49,8 +31,10 @@ function More() {
     <${Card} class="rows"><${LinkRow} to="settings" icon="settings" title="Settings" detail="Backup, setup file, passcode, appearance" /></${Card}></${Page}>`;
 }
 
-function View({ route: [id, page] }) {
-  if (id === 'today') return html`<${Today} />`;
+function View({ route: [id, page, sub] }) {
+  if (id === 'today') return html`<${Today} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
+  if (id === 'plan') return html`<${Plan} />`;
+  if (id === 'journal') return html`<${Journal} page=${page} key=${page} />`;
   if (id === 'settings') return html`<${Settings} page=${page} key=${page} />`;
   const s = SECTIONS.find(s => s.id === id);
   if (!s) return html`<${More} />`;
@@ -106,6 +90,7 @@ async function start() {
   try {
     const slow = new Promise((_, no) => setTimeout(no, 15000, Object.assign(new Error('Storage did not respond'), { code: 'slow' })));
     await Promise.race([db.open({ beforeUpgrade: idb => { upgrading = true; return makeSafetyCopy(idb, 'before an app update'); } }), slow.catch(e => upgrading ? new Promise(() => {}) : Promise.reject(e))]);
+    await db.recover();
     applyTheme((await db.get('settings', 'theme'))?.value ?? 'dark');
     await lock.load();
   } catch (error) {
