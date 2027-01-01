@@ -118,32 +118,47 @@ export function useAutosave(save) {
 export const SaveState = ({ state }) => html`<p class="save-state" role="status">${state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state && html`<span class="bad-text">${state}</span>`}</p>`;
 
 // A form that survives the app closing. Kept in `meta`: this phone only, until you
-// save or cancel. undefined while loading.
+// save or discard it. undefined while loading. `dirty` = there's something to lose.
+const words = f => JSON.stringify({ ...f, id: null });
 export function useDraft(key, start) {
-  const id = `draft.${key}`, [form, setForm] = useState(), [restored, setRestored] = useState(false);
+  const id = `draft.${key}`, first = useRef(start).current, [form, setForm] = useState(), [restored, setRestored] = useState(false);
   const auto = useAutosave(value => db.putNow('meta', { id, value }));
   useEffect(() => {
     let live = true;
-    db.get('meta', id).then(d => { if (live) { setForm(d?.value ?? start); setRestored(!!d); } });
+    db.get('meta', id).then(d => { if (live) { setForm(d?.value ?? first); setRestored(!!d); } });
     return () => { live = false; };
   }, [key]);
   const touched = useRef(false);
   useTyping(touched.current);
   const gone = useRef(false);
   return {
-    form, restored,
+    form, restored, dirty: !!form && words(form) !== words(first),
     set: patch => { if (gone.current) return; touched.current = true; setForm(f => { const n = { ...f, ...patch }; auto.change(n); return n; }); },
     clear: async () => { gone.current = true; touched.current = false; auto.flush(); await db.delete('meta', id); },
   };
 }
 
-// A panel from the bottom of the screen.
-export function Sheet({ title, onClose, children }) {
-  const ref = useRef();
+// A panel from the bottom of the screen. Closing it never loses typing: if there's
+// something to lose (`draft.dirty`, or `dirty`), it asks first.
+export function Sheet({ title, draft, dirty = draft?.dirty, onClose, children }) {
+  const ref = useRef(), keep = useRef(), [ask, setAsk] = useState(false);
   useEffect(() => { const d = ref.current; d.showModal(); document.body.classList.add('sheet-open'); return () => { document.body.classList.remove('sheet-open'); d.close(); }; }, []);
-  return html`<dialog class="sheet" ref=${ref} aria-label=${title} onCancel=${e => { e.preventDefault(); onClose(); }}
-    onClick=${e => { if (e.target === ref.current) onClose(); }}><div class="sheet-in">
-    <div class="sheet-top"><h2 tabindex="-1" autofocus>${title}</h2><button type="button" class="btn small" onClick=${onClose}>Close</button></div>${children}</div></dialog>`;
+  useEffect(() => { if (ask) keep.current?.focus(); }, [ask]);
+  const discard = async () => { try { await draft?.clear(); } catch (e) { console.error(e); } onClose(); };
+  const close = () => { if (dirty) setAsk(true); else discard(); };
+  return html`<dialog class="sheet" ref=${ref} aria-label=${title} onCancel=${e => { e.preventDefault(); close(); }}
+    onClick=${e => { if (e.target === ref.current) close(); }}><div class="sheet-in">
+    <div class="sheet-top"><div class="between"><h2 tabindex="-1" autofocus>${title}</h2>${!ask && html`<button type="button" class="btn small" onClick=${close}>Close</button>`}</div>
+      ${ask && html`<div class="note warn" role="alertdialog" aria-label="Discard what you typed?"><b>Discard what you typed?</b><div class="actions">
+        <button type="button" class="btn small main" ref=${keep} onClick=${() => setAsk(false)}>Keep editing</button>
+        <button type="button" class="btn small danger" onClick=${discard}>Discard</button></div></div>`}</div>
+    ${draft?.restored && html`<${Note}>Picked up where you left off.</${Note}>`}${children}</div></dialog>`;
+}
+
+// For quick taps: every tap is saved, none are skipped while another is saving.
+export function useWrites() {
+  const [error, setError] = useState(null);
+  return { error, go: p => p.then(() => setError(null), e => { console.error(e); setError(e instanceof UserError ? e : new UserError('That couldn’t be saved. Try again.')); }) };
 }
 
 // A tick that takes the first tap and ignores an accidental second one.
@@ -159,6 +174,11 @@ export function Area({ label, hint, value, onValue, rows = 2, ...p }) {
   const id = useMemo(() => `a${++areaId}`, []), ref = useRef();
   useEffect(() => { const t = ref.current; t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; }, [value]);
   return html`<div class="field"><label for=${id}>${label}</label>${hint && html`<small>${hint}</small>`}<textarea id=${id} ref=${ref} rows=${rows} value=${value ?? ''} onInput=${e => onValue(e.target.value)} ...${p}></textarea></div>`;
+}
+export function Select({ label, hint, value, options, onChange }) {
+  const id = useMemo(() => `s${++areaId}`, []);
+  return html`<div class="field"><label for=${id}>${label}</label><select id=${id} value=${value} onChange=${e => onChange(e.target.value)}>${options.map(([v, t]) => html`
+    <option value=${v} selected=${v === value}>${t}</option>`)}</select>${hint && html`<small>${hint}</small>`}</div>`;
 }
 export const Chips = ({ label, value, options, onChange }) => html`<div class="field"><span class="label">${label}</span><div class="chips" role="group" aria-label=${label}>${options.map(([v, t]) => html`
   <button type="button" aria-pressed=${v === value ? 'true' : 'false'} onClick=${() => onChange(v)}>${t}</button>`)}</div></div>`;

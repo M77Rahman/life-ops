@@ -32,7 +32,6 @@ export function countdown(d, day) {
 }
 
 export const PRAYERS = [['fajr', 'Fajr'], ['dhuhr', 'Dhuhr'], ['asr', 'Asr'], ['maghrib', 'Maghrib'], ['isha', 'Isha']];
-export const SALAH = [['jamaat', 'Jamaat'], ['ontime', 'On time'], ['late', 'Late'], ['missed', 'Missed']];
 
 // Starter ideas for a spare moment. All editable in the app.
 export const EXTRA = [

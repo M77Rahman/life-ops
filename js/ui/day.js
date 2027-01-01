@@ -1,10 +1,11 @@
 import { useState, useEffect } from './kit.js';
-import { appDay } from '../core/dates.js';
+import { lifeDay, prayer } from '../core/prayer.js';
 
-// The current day, kept right past midnight, clock changes and time in the background.
+// The current day, kept right past midnight, Fajr, clock changes and time in the background.
 export function useDay() {
-  const [d, set] = useState(appDay());
-  useEvery(() => set(appDay()));
+  const [d, set] = useState(lifeDay());
+  useEvery(() => set(lifeDay()));
+  useEffect(() => prayer.subscribe(() => set(lifeDay())), []);
   return d;
 }
 export function useNow() {

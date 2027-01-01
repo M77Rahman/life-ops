@@ -7,6 +7,7 @@ import { Settings } from './sections/settings.js';
 import { Today } from './sections/today.js';
 import { Plan } from './sections/plan.js';
 import { Journal } from './sections/journal.js';
+import { Deen } from './sections/deen.js';
 import { saveFile } from './sections/backup.js';
 import { db, openExisting } from './core/db.js';
 import { DB_NAME } from './core/schema.js';
@@ -14,6 +15,7 @@ import { makeSafetyCopy } from './core/safety.js';
 import { buildBackup } from './core/backup.js';
 import { checkStorage } from './core/storage.js';
 import { lock } from './core/lock.js';
+import { prayer } from './core/prayer.js';
 import { updates } from './core/updates.js';
 import { currentRoute } from './core/router.js';
 
@@ -35,6 +37,7 @@ function View({ route: [id, page, sub] }) {
   if (id === 'today') return html`<${Today} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
   if (id === 'plan') return html`<${Plan} />`;
   if (id === 'journal') return html`<${Journal} page=${page} key=${page} />`;
+  if (id === 'deen') return html`<${Deen} page=${page} key=${page} />`;
   if (id === 'settings') return html`<${Settings} page=${page} key=${page} />`;
   const s = SECTIONS.find(s => s.id === id);
   if (!s) return html`<${More} />`;
@@ -93,6 +96,7 @@ async function start() {
     await db.recover();
     applyTheme((await db.get('settings', 'theme'))?.value ?? 'dark');
     await lock.load();
+    await prayer.start();
   } catch (error) {
     console.error(error);
     render(html`<${Trouble} error=${error} retry=${() => { render(null, root); start(); }} />`, root);
