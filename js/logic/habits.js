@@ -95,12 +95,15 @@ export function slots(habits, done, today) {
   return { on: on.length, total, free: Math.max(0, total - on.length), closest: closest && { name: closest.h.name, left: closest.left } };
 }
 
-// Habits kept out of those due over the last finished days. Today isn't over, so it isn't counted.
-export function promises(habits, done, today, days = 7) {
+// Habits kept out of those due on each day from `from` to `to`. A habit only counts on days it
+// was on, so a day you missed counts against you and a day after you stopped it doesn't.
+export function promisesBetween(habits, done, from, to) {
   let kept = 0, due = 0;
-  for (let i = 1, d = addDays(today, -1); i <= days; i++, d = addDays(d, -1)) for (const h of habits) if (isDaily(h) && wasOn(h, done.get(h.id), d)) { due++; if (done.get(h.id)?.has(d)) kept++; }
+  for (let d = from; d <= to; d = addDays(d, 1)) for (const h of habits) if (isDaily(h) && wasOn(h, done.get(h.id), d)) { due++; if (done.get(h.id)?.has(d)) kept++; }
   return { kept, due, percent: due ? Math.round(kept / due * 100) : null };
 }
+// The last finished days. Today isn't over, so it isn't counted.
+export const promises = (habits, done, today, days = 7) => promisesBetween(habits, done, addDays(today, -days), addDays(today, -1));
 
 // ---- clean days: bad habits and quit dates ----
 export const cleanFrom = h => h.kind === 'quit' ? h.quitDate : h.cleanFrom ?? dayOf(h.createdAt);

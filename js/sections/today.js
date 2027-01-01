@@ -15,6 +15,7 @@ import { Habits, HabitsCard } from './habits.js';
 import { UrgeButton } from './urge.js';
 import { RoutineNow } from './routine.js';
 import { MorningStretch } from './stretch.js';
+import { MindNow } from './mind.js';
 import { TaskRow, TaskSheet, Unfinished, areasFrom } from './tasks-ui.js';
 
 const back = day => ({ to: day ? `today/${day}` : 'today', label: day ? formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Today' });
@@ -40,7 +41,7 @@ function Day({ day, today }) {
     <${DayBar} day=${day} today=${today} base="today" />
     ${now && !isInstalled() && html`<${Note} title="Add this to your Home Screen first">In Safari, tap Share, then Add to Home Screen, and open Life Ops from there. The Home Screen app keeps its own data, separate from Safari.</${Note}>`}
     ${now && due && html`<${Note} tone="warn" title="Time to back up" actions=${html`<a class="btn small main" href="#/settings/backup">Back up</a>`}>Your data lives only on this phone. A weekly backup to Files keeps it safe.</${Note}>`}
-    ${now && html`<${Vision} /><${NowNext} plan=${plan} day=${day} /><${RoutineNow} today=${today} plan=${plan} /><${MorningStretch} today=${today} /><${UrgeButton} />`}
+    ${now && html`<${Vision} /><${NowNext} plan=${plan} day=${day} /><${RoutineNow} today=${today} plan=${plan} /><${MorningStretch} today=${today} /><${MindNow} today=${today} /><${UrgeButton} />`}
     ${now && tasks && html`<${Unfinished} tasks=${unfinished(tasks, day)} today=${day} onOpen=${setOpen} />`}
     <${Salah} day=${day} today=${today} more=${now && html`<a class="link" href="#/deen">Deen</a>`} />
     <${HabitsCard} day=${day} today=${today} />
@@ -113,7 +114,7 @@ function Extra({ tasks, day, onOpen }) {
 
 function JournalLink({ day, now }) {
   const done = useLive(async () => hasContent(await db.get('journal', day)), ['journal'], [day]);
-  return html`<${Card} class="rows"><${LinkRow} to=${now ? 'journal' : `journal/${day}`} icon="journal" title="Journal" detail=${done === undefined ? ' ' : done ? 'Written' : 'Not written yet'} /></${Card}>`;
+  return html`<${Card} class="rows"><${LinkRow} to=${now ? 'journal' : `journal/${day}`} icon="journal" title="Journal" detail=${done === undefined ? ' ' : done ? 'Written' : 'Not written yet'} />${now && html`<${LinkRow} to="mind/struggling" icon="heart" title="I’m struggling" detail="Write it down, or call someone" />`}</${Card}>`;
 }
 
 function Dates({ today }) {

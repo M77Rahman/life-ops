@@ -59,7 +59,8 @@ export function FridayCard({ d, day }) {
 }
 
 // ---- one new Sunnah a week ----
-const weekOf = day => useLive(async () => { const weeks = await db.all('weeklyFocus'); return { weeks, days: (await db.between('ticks', mondayOf(day), addDays(mondayOf(day), 6))).filter(t => t.item === 'focus' && t.value).length }; }, ['weeklyFocus', 'ticks'], [day]);
+const weekOf = day => useLive(async () => { const weeks = (await db.all('weeklyFocus')).filter(w => w.id === w.date); // the week's trait is in Mind
+  return { weeks, days: (await db.between('ticks', mondayOf(day), addDays(mondayOf(day), 6))).filter(t => t.item === 'focus' && t.value).length }; }, ['weeklyFocus', 'ticks'], [day]);
 const choose = (monday, s) => db.update('weeklyFocus', monday, old => ({ ...old, date: monday, focusId: s.focusId ?? s.id, text: s.text, from: s.from ?? null }));
 export function SunnahCard({ d, day }) {
   const list = useList('sunnahs', SUNNAHS), w = weekOf(day), { go, error } = useWrites(), monday = mondayOf(day);

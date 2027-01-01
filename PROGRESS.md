@@ -7,9 +7,9 @@
 | 3 Salah, Quran, prayer times | Live, phone check passed |
 | 4 Hifz, dhikr, Ramadan, Umrah | Live, phone check passed |
 | 5 Habits, urge button, Routine | Live. Phone problems are reported as they're found |
-| 6 Body | Built and tested. Waiting for the phone check |
-| 7 Mind | Next |
-| 8 Money, CSV import | |
+| 6 Body | Live. Phone problems are reported as they're found |
+| 7 Mind | Built and tested. Waiting for the phone check |
+| 8 Money, CSV import | Next |
 | 9 Life | |
 | 10 Sunday review, trends | |
 
@@ -46,6 +46,13 @@
 - Habit runs count days done. One miss doesn't end a run; two in a row do. "Holds for 2 weeks" = 12 of the last 14 days done, never two misses in a row. That saves `heldOn` on the habit, which keeps its extra place open for good.
 - Clean days count finished days only. Only an urge that ended in "I gave in" is a slip, and it must name a habit if there are any to name. Best and total survive it. Quit habits count from the quit date.
 - Promises kept = ticks over the last 7 finished days, core and started new habits (`promises` in `js/logic/habits.js`, for the Sunday review).
+- Pillar ratings are written only by the rating form in `js/sections/pillars.js`, always with evidence. A test fails if anything else touches that store. A new month starts blank. Discipline shows the month's promises kept (`promisesIn`) next to the form, never as a rating.
+- Which month to rate: the last 3 days of a month, or the first 14 days of the next if it was missed. Any month can be rated by hand.
+- Learning and deep work share `focusSessions`. A deep session counts towards the 4 to 5 a week at 90 minutes or more; shorter ones only add time. A running one has `minutes: null` and is worked out from the clock, so closing the app changes nothing. It belongs to the day it started.
+- Deen knowledge sessions don't count towards the 30 minutes of learning.
+- A decision's follow-up day is worked out (date + 30), never stored. Learning, decisions, follow-ups, setbacks and struggles also write a journal note with a fixed id.
+- Passcode in Mind: ratings, decisions, setbacks and earlier entries. "I'm struggling" and its call buttons are never locked, but hide anything already written until unlocked.
+- Weekly traits: 14 hadith texts in `js/logic/texts.js`, the same word for word in two published copies, numbers confirmed on sunnah.com by web search. The "idea" lines are ours. They rotate every Monday; a chosen one is saved in `weeklyFocus` as `monday|trait` (the Sunnah list uses the plain date).
 - Screen Time: the first 7 days from the first log are the baseline. The target drops 30 minutes at week 2, then every 2 weeks, until under 2 hours.
 - Sleep is kept under the day you wake, as real moments, so clock changes give real hours. A second tap never moves a logged time.
 - Using a template copies its blocks and wake times into the day, so editing a template never changes a planned day.

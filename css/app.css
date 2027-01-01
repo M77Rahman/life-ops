@@ -188,3 +188,7 @@ details > summary { font-weight: 600; min-height: 44px; display: flex; align-ite
 .photo { display: block; width: 100%; border-radius: 14px; background: var(--bg); object-fit: cover; } .photo.none { min-height: 120px; display: grid; place-items: center; color: var(--muted); font-size: 14px; } figure figcaption { color: var(--muted); font-size: 15px; padding-top: 6px; } .pair .photo, .thumb .photo { aspect-ratio: 3 / 4; } .thumb { background: none; border: 0; padding: 0; display: grid; gap: 4px; text-align: center; }
 .card > .link { margin: 0; } .target-text::first-letter { text-transform: uppercase; }
 .row.picked small { font-weight: 400; }
+
+blockquote { padding-left: 14px; border-left: 3px solid var(--accent); }
+.spark { flex: none; width: 64px; height: 28px; } .anchors b { color: var(--text); }
+.card > .save-state:empty { display: none; } .row .score { min-width: 30px; text-align: right; }
