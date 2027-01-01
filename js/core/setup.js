@@ -57,7 +57,7 @@ const SECTIONS = {
     shape: {
       id: ID, name: need(text()), kind: need(oneOf('core', 'good', 'bad', 'quit')), obvious: text(500), attractive: text(500), easy: text(500),
       satisfying: text(500), invisible: text(500), unattractive: text(500), difficult: text(500), unsatisfying: text(500),
-      replacement: text(500), quitDate: day, notes: text(1000),
+      replacement: text(500), quitDate: day, cleanFrom: day, notes: text(1000),
     },
     check: r => r.kind === 'quit' && !r.quitDate ? ['quitDate', 'is needed for a quit habit'] : null,
   },

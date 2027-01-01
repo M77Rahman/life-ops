@@ -32,21 +32,24 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     const today = await day(d);
     await seed(d, {
       tasks: [{ id: 't', title: 'Fake task', priority: 2, date: today, status: 'open', area: '', moves: 0 }], weeklyTargets: [{ id: 'w', title: 'Fake target', amount: 3, unit: 'times', area: '' }],
-      habits: [{ id: 'h', name: 'Fake habit', kind: 'core' }], lifeDates: [{ id: 'l', title: 'Fake date', date: today }], dayPlans: [{ id: today, date: today, blocks: [{ id: 'b', title: 'Fake block', start: '09:00', end: '10:00' }] }],
+      habits: [{ id: 'h', name: 'Fake habit', kind: 'core' }, { id: 'hb', name: 'Fake bad habit', kind: 'bad', cleanFrom: today }], scorecard: [{ id: 'sc', text: 'Fake thing', mark: 'good', at: 1 }], urges: [{ id: 'u', date: today, startedAt: new Date().toISOString(), habitId: 'hb', place: 'Fake place', trigger: '', strength: 2, result: 'passed' }], lifeDates: [{ id: 'l', title: 'Fake date', date: today }], dayPlans: [{ id: today, date: today, blocks: [{ id: 'b', title: 'Fake block', start: '09:00', end: '10:00' }] }],
       salah: [{ id: `${today}|asr`, date: today, prayer: 'asr', status: 'missed' }], khatms: [{ id: 'k', startDate: today, startPage: 1, totalPages: 100 }], quranLog: [{ id: 'q', date: today, kind: 'listen', what: 'Fake listening', minutes: 5 }],
       hifzPages: [1, 2].map(n => ({ id: `1-00${n}`, para: 1, n, page: 900 + n, known: false })), teacherLog: [{ id: 'tl', date: today, heard: 'Fake lesson', said: '', work: '' }], knowledgeLog: [{ id: 'kl', date: today, topic: 'Fake topic', minutes: 20, learnt: 'Fake', willDo: '' }],
       fasts: [{ id: today, date: today, status: 'fasted', kind: 'sunnah', notes: '', reason: '', for: null }], seasons: [{ id: 'sr', kind: 'ramadan', start: await day(d, 30), end: await day(d, 59) }], settings: [{ id: 'sunnahs', value: [{ id: 'x', text: 'Fake sunnah' }] }],
     });
     const tap = t => () => d.tap(t), row = t => () => d.waitFor(t => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.startsWith(t)); b?.click(); return !!b; }, t, `"${t}"`);
+    const first = () => d.waitFor(() => { const b = document.querySelector('button.row'); b?.click(); return !!b; });
     const forms = [
       ['today', 'Today', tap('Write your vision: who you’re becoming and why.'), 'Vision'], ['plan', 'Plan', tap('Add task'), 'Task'], ['plan', 'Plan', row('Fake task'), 'Task'],
-      ['plan', 'Plan', tap('Add target'), 'Target'], ['plan', 'Plan', row('Fake target'), 'Target'], ['today/habits', 'Core habits', row('Fake habit'), 'Habit'], ['today/dates', 'Big dates', tap('Add date'), 'Name'],
+      ['plan', 'Plan', tap('Add target'), 'Target'], ['plan', 'Plan', row('Fake target'), 'Target'], ['habits', 'Habits', tap('Add habit'), 'Habit'], ['habits/habit/h', 'Fake habit', tap('Edit habit'), 'Habit'], ['habits/habit/hb', 'Fake bad habit', tap('I slipped'), 'Place'],
+      ['habits/swaps', 'Replacement pairs', first, 'Instead, I’ll…'], ['habits/scorecard', 'Scorecard', first, 'What I do'], ['habits/urges', 'Urges', tap('Log an earlier one'), 'Trigger'], ['habits/urges', 'Urges', first, 'Place'],
+      ['habits/screen-time', 'Screen Time', tap('Log today'), 'Hours'], ['habits/bored', 'Boredom menu', first, 'Idea'], ['today/ideas', 'Extra time ideas', first, 'Idea'], ['routine/checklist/edit', 'Edit checklist', first, 'Text'], ['today/dates', 'Big dates', tap('Add date'), 'Name'],
       ['today/dates', 'Big dates', row('Fake date'), 'Name'], ['today/blocks', 'Time blocks', tap('Save as a template too'), 'Template name'], ['journal', 'Journal', tap('Change the questions'), 'Question 1'],
       ['deen/makeup', 'Make-up list', row('Asr'), 'Reason'], ['deen', 'Deen', tap('Log listening'), 'What you listened to'], ['deen', 'Deen', tap('I’m on page…'), 'Last page you finished'],
       ['deen/quran', 'Quran', row('Fake listening'), 'What you listened to'], ['deen/quran', 'Quran', tap('Edit khatm'), 'Pages in your mushaf'],
       ['deen/hifz/para-1', 'Para 1', tap('Edit page numbers and target'), 'I already know up to page (optional)'], ['deen/hifz/para-1', 'Para 1', row('901'), 'Page number in your mushaf'], ['deen/hifz/teacher', 'Teacher log', tap('Log a lesson'), 'What they said (optional)'], ['deen/hifz/teacher', 'Teacher log', row('Fake lesson'), 'What your teacher heard'],
       ['deen/knowledge', 'Knowledge', tap('Log a session'), 'What I learnt'], ['deen/knowledge', 'Knowledge', row('Fake topic'), 'What you studied'], ['deen/fasting', 'Fasting', tap('Log a fast'), 'Note (optional)'],
-      ['deen/sunnah', 'Sunnah of the week', () => d.waitFor(() => { const b = document.querySelector('button.row'); b?.click(); return !!b; }), 'Text'], ['deen/ramadan', 'Ramadan', tap('Edit dates and goal'), 'Khatm goal (optional)'],
+      ['deen/sunnah', 'Sunnah of the week', first, 'Text'], ['deen/ramadan', 'Ramadan', tap('Edit dates and goal'), 'Khatm goal (optional)'],
     ];
     for (const [i, [hash, title, show, field]] of forms.entries()) {
       await go(hash, title); await show(); const was = await val(field);

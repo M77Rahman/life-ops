@@ -3,22 +3,27 @@ import { useDay, useNow } from '../ui/day.js';
 import { db } from '../core/db.js';
 import { backupDue, hasAnyData } from '../core/backup.js';
 import { isInstalled } from '../core/storage.js';
-import { addDays, isDay, isTime, formatDay } from '../core/dates.js';
+import { addDays, isDay, formatDay } from '../core/dates.js';
 import { UserError, uid } from '../core/util.js';
 import { topThree, forDay, unfinished, fits, dayName } from '../logic/tasks.js';
-import { timeline, nowNext, lasts, nextDates, countdown, EXTRA } from '../logic/day.js';
+import { nowNext, lasts, nextDates, countdown, EXTRA } from '../logic/day.js';
 import { hasContent } from '../logic/journal.js';
 import { DayBar, Salah } from './salah-ui.js';
+import { Blocks, BlockList } from './blocks.js';
+import { IdeaList, useIdeas } from './ideas.js';
+import { Habits, HabitsCard } from './habits.js';
+import { UrgeButton } from './urge.js';
+import { RoutineNow } from './routine.js';
 import { TaskRow, TaskSheet, Unfinished, areasFrom } from './tasks-ui.js';
 
 const back = day => ({ to: day ? `today/${day}` : 'today', label: day ? formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Today' });
 
 export function Today({ page, sub }) {
   const today = useDay();
-  if (page === 'blocks') { const d = isDay(sub) ? sub : today; return html`<${Page} title="Time blocks" back=${back(d < today ? d : '')}><${Blocks} key=${d} day=${d} /></${Page}>`; }
-  if (page === 'habits') return html`<${Page} title="Core habits" back=${back()}><${CoreHabits} /></${Page}>`;
+  if (page === 'blocks') { const d = isDay(sub) ? sub : today; return html`<${Page} title="Time blocks" back=${d > today ? { to: 'routine', label: 'Routine' } : back(d < today ? d : '')}><${Blocks} key=${d} day=${d} /></${Page}>`; }
+  if (page === 'habits') return html`<${Habits} from=${back()} />`;
   if (page === 'dates') return html`<${Page} title="Big dates" back=${back()}><${Dates} today=${today} /></${Page}>`;
-  if (page === 'ideas') return html`<${Page} title="Extra time ideas" back=${back()}><${Ideas} /></${Page}>`;
+  if (page === 'ideas') return html`<${Page} title="Extra time ideas" back=${back()}><${IdeaList} id="extraTime" start=${EXTRA} lengths=${[[5, '5 min', '5 minutes'], [15, '15 min', '15 minutes'], [30, '30+ min', '30+ minutes']]} /></${Page}>`;
   const past = isDay(page) && page < today;
   return html`<${Day} key=${past ? page : 'now'} day=${past ? page : today} today=${today} />`;
 }
@@ -34,10 +39,10 @@ function Day({ day, today }) {
     <${DayBar} day=${day} today=${today} base="today" />
     ${now && !isInstalled() && html`<${Note} title="Add this to your Home Screen first">In Safari, tap Share, then Add to Home Screen, and open Life Ops from there. The Home Screen app keeps its own data, separate from Safari.</${Note}>`}
     ${now && due && html`<${Note} tone="warn" title="Time to back up" actions=${html`<a class="btn small main" href="#/settings/backup">Back up</a>`}>Your data lives only on this phone. A weekly backup to Files keeps it safe.</${Note}>`}
-    ${now && html`<${Vision} /><${NowNext} plan=${plan} day=${day} />`}
+    ${now && html`<${Vision} /><${NowNext} plan=${plan} day=${day} /><${RoutineNow} today=${today} plan=${plan} /><${UrgeButton} />`}
     ${now && tasks && html`<${Unfinished} tasks=${unfinished(tasks, day)} today=${day} onOpen=${setOpen} />`}
     <${Salah} day=${day} today=${today} more=${now && html`<a class="link" href="#/deen">Deen</a>`} />
-    <${Habits} day=${day} />
+    <${HabitsCard} day=${day} today=${today} />
     ${tasks && html`<${TopThree} tasks=${tasks} day=${day} now=${now} onOpen=${setOpen} />`}
     <${Career} day=${day} />
     <${BlockList} plan=${plan} day=${day} now=${now} />
@@ -70,17 +75,6 @@ function NowNext({ plan, day }) {
     ${next && html`<div><small>Next, ${next.start}</small><b>${next.title}</b><small>in ${lasts(next.from - t)}</small></div>`}</section>`;
 }
 
-const coreHabits = async () => (await db.all('habits')).filter(h => h.kind === 'core' && !h.archived).sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
-
-function Habits({ day }) {
-  const habits = useLive(coreHabits, ['habits']);
-  const ticks = useLive(async () => new Set((await db.between('ticks', day, day)).filter(t => t.value).map(t => t.item)), ['ticks'], [day]);
-  if (!habits || !ticks) return null;
-  return html`<${Card}><div class="between"><h2>Core habits</h2><a class="link" href="#/today/habits">${habits.length ? 'Edit habits' : 'Add habits'}</a></div>
-    ${habits.length ? html`<div>${habits.map(h => html`<${Tick} key=${h.id} label=${h.name} on=${ticks.has(`habit|${h.id}`)}
-      onChange=${on => db.update('ticks', `${day}|habit|${h.id}`, old => ({ ...old, date: day, item: `habit|${h.id}`, value: on ? 1 : 0 }))} />`)}</div>` : html`<p class="muted">Add the few habits you want to tick every day.</p>`}</${Card}>`;
-}
-
 function TopThree({ tasks, day, now, onOpen }) {
   const top = topThree(tasks, day), more = forDay(tasks, day).length - top.length;
   return html`<${Card}><div class="between"><h2>Top 3 tasks</h2>${now && html`<button type="button" class="link" onClick=${() => onOpen(null)}>Add task</button>`}</div>
@@ -94,16 +88,6 @@ function Career({ day }) {
   return html`<${Card}><${Tick} label="Career work done" on=${!!d?.careerDone} onChange=${on => db.update('days', day, old => ({ ...old, date: day, careerDone: on }))} /></${Card}>`;
 }
 
-function BlockList({ plan, day, now }) {
-  const t = useNow();
-  if (plan === undefined) return null;
-  const line = timeline(plan?.blocks ?? [], day), current = now && nowNext(plan?.blocks ?? [], day, t).now;
-  return html`<${Card}><div class="between"><h2>Time blocks</h2><a class="link" href=${`#/today/blocks/${day}`}>${line.length ? 'Edit blocks' : 'Set up'}</a></div>
-    ${plan?.templateName && html`<small>${plan.templateName}</small>`}
-    ${line.length ? html`<ol class="blocks">${line.map(b => html`<li class=${current?.id === b.id ? 'current' : now && b.to <= t ? 'over' : ''}><span class="time">${b.start}</span><span>${b.title}<small>until ${b.end}</small></span></li>`)}</ol>`
-      : html`<p class="muted">Lay out the day in blocks and Now and Next appear at the top.</p>`}</${Card}>`;
-}
-
 function Countdown({ day }) {
   // An Umrah you've planned in Deen counts down here too, unless it's already a big date.
   const dates = useLive(async () => { const [l, s] = await Promise.all([db.all('lifeDates'), db.all('seasons')]); return [...l, ...s.filter(s => s.kind === 'umrah' && !l.some(d => /umrah/i.test(d.title) && d.date === s.start)).map(s => ({ id: s.id, title: 'Umrah', date: s.start, endDate: s.end, expected: s.expected }))]; }, ['lifeDates', 'seasons']);
@@ -114,9 +98,8 @@ function Countdown({ day }) {
       : html`<p class="muted">Add a big date to count down to.</p>`}</${Card}>`;
 }
 
-const ideas = async () => (await db.get('settings', 'extraTime'))?.value ?? EXTRA;
 function Extra({ tasks, day, onOpen }) {
-  const list = useLive(ideas, ['settings']), [min, setMin] = useState(0), [turn, setTurn] = useState(0);
+  const list = useIdeas('extraTime', EXTRA), [min, setMin] = useState(0), [turn, setTurn] = useState(0);
   const mine = list?.filter(i => i.minutes === min) ?? [], todo = min ? fits(tasks, min, day).slice(0, 2) : [];
   const shown = mine.length ? Array.from({ length: Math.min(2, mine.length) }, (_, i) => mine[(turn * 2 + i) % mine.length]) : [];
   return html`<${Card}><div class="between"><h2>Got extra time?</h2><a class="link" href="#/today/ideas">Edit ideas</a></div>
@@ -130,34 +113,6 @@ function Extra({ tasks, day, onOpen }) {
 function JournalLink({ day, now }) {
   const done = useLive(async () => hasContent(await db.get('journal', day)), ['journal'], [day]);
   return html`<${Card} class="rows"><${LinkRow} to=${now ? 'journal' : `journal/${day}`} icon="journal" title="Journal" detail=${done === undefined ? ' ' : done ? 'Written' : 'Not written yet'} /></${Card}>`;
-}
-
-// ---- editors ----
-function CoreHabits() {
-  const habits = useLive(coreHabits, ['habits']), draft = useDraft('coreHabit', { id: uid(), name: '' }), [edit, setEdit] = useState(null), next = useRef();
-  const add = useAction(async () => {
-    const name = draft.form.name.trim();
-    if (!name) throw new UserError('Give the habit a name.');
-    if (habits.some(h => h.name.toLowerCase() === name.toLowerCase())) throw new UserError('You already have that one.');
-    await db.update('habits', draft.form.id, () => ({ name, kind: 'core' }));
-    draft.set({ id: uid(), name: '' });
-  });
-  if (!habits || !draft.form) return null;
-  return html`<form onSubmit=${e => { e.preventDefault(); add.run(); }}><${Card}>
-      <${Field} label="New core habit" maxlength="200" value=${draft.form.name} onInput=${e => draft.set({ name: e.target.value })} />
-      <${ErrorNote} error=${add.error} /><${Button} type="submit" kind="main" busy=${add.busy}>Add habit</${Button}></${Card}></form>
-    ${habits.length > 0 && html`<${Card} class="rows">${habits.map(h => html`<button type="button" class="row" key=${h.id} onClick=${() => setEdit(h)}><span class="row-text">${h.name}</span><${Icon} name="chevron" /></button>`)}</${Card}>`}
-    <p class="muted">Cues, rewards, streaks and habits you’re building or breaking arrive with the Habits section.</p>
-    ${edit && html`<${HabitSheet} habit=${edit} onClose=${() => setEdit(null)} />`}`;
-}
-function HabitSheet({ habit, onClose }) {
-  const draft = useDraft(`habit.${habit.id}`, { name: habit.name }), close = async () => { await draft.clear(); onClose(); };
-  const save = useAction(async () => { const name = draft.form.name.trim(); if (!name) throw new UserError('Give the habit a name.'); await db.update('habits', habit.id, h => h && { ...h, name }); await close(); });
-  const stop = useAction(async () => { await db.update('habits', habit.id, h => h && { ...h, archived: true }); await close(); });
-  if (!draft.form) return null;
-  return html`<${Sheet} title="Edit habit" draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
-    <${Field} label="Habit" maxlength="200" value=${draft.form.name} onInput=${e => draft.set({ name: e.target.value })} /><${ErrorNote} error=${save.error ?? stop.error} />
-    <${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}><${Button} kind="danger" busy=${stop.busy} onClick=${stop.run}>Stop this habit</${Button}><p class="muted">Days you’ve ticked are kept.</p></form></${Sheet}>`;
 }
 
 function Dates({ today }) {
@@ -190,75 +145,3 @@ function DateSheet({ date, onClose }) {
     ${date && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>${sure ? 'Tap again to delete' : 'Delete'}</${Button}>`}</form></${Sheet}>`;
 }
 
-function Ideas() {
-  const list = useLive(ideas, ['settings']), draft = useDraft('idea', { id: uid(), minutes: 5, text: '' });
-  const write = value => db.put('settings', { id: 'extraTime', value });
-  const add = useAction(async () => {
-    const text = draft.form.text.trim(), { id, minutes } = draft.form;
-    if (!text) throw new UserError('Write the idea first.');
-    await write([...list.filter(i => i.id !== id), { id, minutes, text }]); draft.set({ id: uid(), text: '' });
-  });
-  const remove = useAction(id => write(list.filter(i => i.id !== id)));
-  if (!list || !draft.form) return null;
-  return html`<form onSubmit=${e => { e.preventDefault(); add.run(); }}><${Card}>
-      <${Field} label="New idea" maxlength="200" value=${draft.form.text} onInput=${e => draft.set({ text: e.target.value })} />
-      <${Chips} label="Needs" value=${draft.form.minutes} options=${[[5, '5 min'], [15, '15 min'], [30, '30+ min']]} onChange=${v => draft.set({ minutes: v })} />
-      <${ErrorNote} error=${add.error ?? remove.error} /><${Button} type="submit" kind="main" busy=${add.busy}>Add idea</${Button}></${Card}></form>
-    ${[5, 15, 30].map(m => { const l = list.filter(i => i.minutes === m); return l.length > 0 && html`<${Card} title=${m === 30 ? '30+ minutes' : `${m} minutes`}><div>${l.map(i => html`<div class="row" key=${i.id}><span class="row-text">${i.text}</span>
-      <button type="button" class="btn small" aria-label=${`Remove ${i.text}`} onClick=${() => remove.run(i.id)}>Remove</button></div>`)}</div></${Card}>`; })}`;
-}
-
-// One day's blocks: start from a template, change them, save them as a template.
-function Blocks({ day }) {
-  const today = useDay(), templates = useLive(() => db.all('templates'), ['templates']);
-  const saved = useLive(async () => await db.get('dayPlans', day) ?? null, ['dayPlans']);
-  if (!templates || saved === undefined) return null;
-  return html`<${BlockEditor} key=${saved?.updatedAt ?? 'none'} day=${day} today=${today} saved=${saved} templates=${templates} />`;
-}
-function BlockEditor({ day, today, saved, templates }) {
-  const draft = useDraft(`blocks.${day}`, { blocks: saved?.blocks ?? [], templateId: saved?.templateId ?? null, templateName: saved?.templateName ?? '' });
-  const [swap, setSwap] = useState(null), [naming, setNaming] = useState(false), f = draft.form;
-  const check = () => {
-    const blocks = f.blocks.map(b => ({ ...b, title: b.title.trim() }));
-    for (const b of blocks) {
-      if (!b.title) throw new UserError(`The block at ${b.start || '?'} needs a name.`);
-      if (!isTime(b.start) || !isTime(b.end)) throw new UserError(`“${b.title}” needs a start and an end time.`);
-      if (b.start === b.end) throw new UserError(`“${b.title}” starts and ends at the same time.`);
-    }
-    return timeline(blocks, day).map(({ from, to, ...b }) => b);
-  };
-  const save = useAction(async () => { const blocks = check(); await db.update('dayPlans', day, old => ({ ...old, date: day, templateId: f.templateId, templateName: f.templateName, blocks })); await draft.clear(); location.hash = day === today ? '#/today' : `#/today/${day}`; });
-  if (!f) return null;
-  const use = t => { draft.set({ templateId: t.id, templateName: t.name, blocks: t.blocks.map(b => ({ ...b, id: uid() })) }); setSwap(null); };
-  const change = (id, patch) => draft.set({ blocks: f.blocks.map(b => b.id === id ? { ...b, ...patch } : b) });
-  const last = f.blocks.at(-1)?.end;
-  return html`<p class="muted">${dayName(day, today)}${f.templateName ? `, from ${f.templateName}` : ''}</p>
-    ${draft.restored && html`<${Note}>Picked up where you left off. These changes aren’t saved yet.</${Note}>`}
-    ${templates.length > 0 && html`<${Card} title="Start from a template"><div class="chips">${templates.map(t => html`<button type="button" key=${t.id} aria-pressed=${t.id === f.templateId ? 'true' : 'false'} onClick=${() => f.blocks.length ? setSwap(t) : use(t)}>${t.name}</button>`)}</div>
-      ${swap && html`<${Note} tone="warn" title=${`Use ${swap.name}?`} actions=${html`<${Button} kind="small main" onClick=${() => use(swap)}>Replace blocks</${Button}><${Button} kind="small" onClick=${() => setSwap(null)}>Keep these</${Button}>`}>This replaces the ${f.blocks.length} below.</${Note}>`}</${Card}>`}
-    <form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
-      ${f.blocks.map(b => html`<div class="card block-edit" key=${b.id}><${Field} label="Block" maxlength="200" value=${b.title} onInput=${e => change(b.id, { title: e.target.value })} />
-        <div class="pair"><${Field} label="Start" type="time" value=${b.start} onInput=${e => change(b.id, { start: e.target.value })} /><${Field} label="End" type="time" value=${b.end} onInput=${e => change(b.id, { end: e.target.value })} /></div>
-        <${Button} kind="small" onClick=${() => draft.set({ blocks: f.blocks.filter(x => x.id !== b.id) })}>Remove</${Button}></div>`)}
-      <${Button} icon="plus" onClick=${() => draft.set({ blocks: [...f.blocks, { id: uid(), title: '', start: last ?? '09:00', end: last ? plusHour(last) : '10:00' }] })}>Add block</${Button}>
-      <${ErrorNote} error=${save.error} />
-      <${Button} type="submit" kind="main" busy=${save.busy}>Save blocks</${Button}>
-      ${f.blocks.length > 0 && html`<${Button} onClick=${() => setNaming(true)}>Save as a template too</${Button}>`}</form>
-    ${naming && html`<${TemplateSheet} check=${check} templates=${templates} suggest=${f.templateName} onClose=${() => setNaming(false)} onSaved=${t => { draft.set({ templateId: t.id, templateName: t.name }); setNaming(false); }} />`}`;
-}
-const plusHour = t => `${String((Number(t.slice(0, 2)) + 1) % 24).padStart(2, '0')}${t.slice(2)}`;
-
-function TemplateSheet({ check, templates, suggest, onClose, onSaved }) {
-  const [name, setName] = useState(suggest), [kind, setKind] = useState('work'), id = useRef(uid()).current;
-  const same = templates.find(t => t.name.trim().toLowerCase() === name.trim().toLowerCase());
-  const save = useAction(async () => {
-    if (!name.trim()) throw new UserError('Give the template a name.');
-    const blocks = check().map(({ id, ...b }) => b);
-    onSaved(await db.update('templates', same?.id ?? id, old => ({ kind, ...old, name: name.trim(), blocks })));
-  });
-  return html`<${Sheet} title="Save as a template" dirty=${name !== suggest || kind !== 'work'} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
-    <${Field} label="Template name" maxlength="200" value=${name} onInput=${e => setName(e.target.value)} />
-    ${same ? html`<p class="muted">You already have “${same.name}”. Saving replaces its blocks. Days already planned stay as they are.</p>`
-      : html`<${Chips} label="Kind of day" value=${kind} options=${[['work', 'Work'], ['off', 'Day off'], ['other', 'Other']]} onChange=${setKind} />`}
-    <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>${same ? 'Replace template' : 'Save template'}</${Button}></form></${Sheet}>`;
-}

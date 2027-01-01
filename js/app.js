@@ -8,6 +8,8 @@ import { Today } from './sections/today.js';
 import { Plan } from './sections/plan.js';
 import { Journal } from './sections/journal.js';
 import { Deen } from './sections/deen.js';
+import { Habits } from './sections/habits.js';
+import { Routine } from './sections/routine.js';
 import { saveFile } from './sections/backup.js';
 import { db, openExisting } from './core/db.js';
 import { DB_NAME } from './core/schema.js';
@@ -38,6 +40,8 @@ function View({ route: [id, page, sub] }) {
   if (id === 'plan') return html`<${Plan} />`;
   if (id === 'journal') return html`<${Journal} page=${page} key=${page} />`;
   if (id === 'deen') return html`<${Deen} page=${page} sub=${sub} key=${page} />`;
+  if (id === 'habits') return html`<${Habits} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
+  if (id === 'routine') return html`<${Routine} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
   if (id === 'settings') return html`<${Settings} page=${page} key=${page} />`;
   const s = SECTIONS.find(s => s.id === id);
   if (!s) return html`<${More} />`;

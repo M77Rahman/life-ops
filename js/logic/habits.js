@@ -1,0 +1,138 @@
+import { addDays, appDay, daysBetween, localDay } from '../core/dates.js';
+
+// A habit: { id, name, kind, periods, ...its four laws }. `kind` is 'core' (ticked every
+// day), 'good' (a new one you're building), 'bad', or 'quit' (bad, with a date to stop).
+// `periods` is when it was on: [{ from, to }], with `to` the first day it was off.
+// Runs, clean days and what's unlocked are always worked out, never stored.
+export const SLOTS = 3, HOLD = 14;
+export const KIND = { core: 'Core', good: 'New', bad: 'Bad', quit: 'Quit by a date' };
+export const isDaily = h => h.kind === 'core' || h.kind === 'good';
+export const GOOD_LAWS = [
+  ['obvious', 'Make it obvious', 'When and where? What will remind you?'], ['attractive', 'Make it attractive', 'What will make you want to do it?'],
+  ['easy', 'Make it easy', 'The version that takes 2 minutes'], ['satisfying', 'Make it satisfying', 'What feels good straight after?'],
+];
+export const BAD_LAWS = [
+  ['invisible', 'Make it invisible', 'How will you keep what sets it off out of sight?'], ['unattractive', 'Make it unattractive', 'What does it really cost you?'],
+  ['difficult', 'Make it difficult', 'What extra steps will you put in the way?'], ['unsatisfying', 'Make it unsatisfying', 'What happens, or who will know, if you do it?'],
+];
+export const lawsFor = h => isDaily(h) ? GOOD_LAWS : BAD_LAWS;
+
+const NONE = new Set(), dayOf = iso => iso ? appDay(new Date(iso)) : localDay();
+export const tickItem = id => `habit|${id}`;
+// Which days each habit was ticked: id -> Set of days.
+export function doneDays(ticks) {
+  const m = new Map();
+  for (const t of ticks) if (t.value && t.item.startsWith('habit|')) { const id = t.item.slice(6); if (!m.has(id)) m.set(id, new Set()); m.get(id).add(t.date); }
+  return m;
+}
+
+// Core habits from before this section have no periods: they started with their first
+// tick. Ticking a day before the start moves the start back.
+export function spans(h, done = NONE) {
+  const first = [...done].sort()[0];
+  const list = h.periods ?? (h.kind === 'core' ? [{ from: first ?? dayOf(h.createdAt), to: h.archived ? dayOf(h.updatedAt) : null }] : []);
+  return list.length && first && first < list[0].from ? [{ ...list[0], from: first }, ...list.slice(1)] : list;
+}
+export const wasOn = (h, done, day) => spans(h, done).some(s => s.from <= day && (!s.to || day < s.to));
+export const going = h => !h.archived && (h.kind === 'core' || !!h.periods?.length && !h.periods.at(-1).to);
+export const waiting = h => !h.archived && h.kind === 'good' && !going(h);
+
+// Turning a habit on and off. Going back on the same day carries on as if it never stopped.
+export function turnOn(h, done, today) {
+  const old = spans(h, done), last = old.at(-1);
+  if (last && !last.to) return { ...h, archived: false, periods: old };
+  return { ...h, archived: false, periods: last?.to === today ? [...old.slice(0, -1), { ...last, to: null }] : [...old, { from: today, to: null }] };
+}
+export function turnOff(h, done, today) {
+  const old = spans(h, done), last = old.at(-1);
+  return { ...h, archived: true, periods: last && !last.to ? [...old.slice(0, -1), ...(last.from < today ? [{ ...last, to: today }] : [])] : old };
+}
+
+// A run counts the days you did it, and lasts until you miss two days in a row. One miss
+// only costs that day. Today, and the day you started, aren't misses until they're over.
+// `missed` is how many days in a row were missed up to yesterday, if today isn't done.
+export function run(h, done = NONE, today) {
+  let n = 0, best = 0, gap = 0, total = 0;
+  for (const s of spans(h, done)) {
+    n = 0; gap = 0;
+    for (let d = s.from; d <= today && (!s.to || d < s.to); d = addDays(d, 1)) {
+      if (done.has(d)) { n++; total++; gap = 0; best = Math.max(best, n); }
+      else if (d !== s.from && d !== today && ++gap >= 2) n = 0;
+    }
+  }
+  return { run: n, best, total, missed: going(h) ? gap : 0, held: best >= HOLD };
+}
+
+// Three new habits to start with. Each one that holds for 2 weeks opens one more place,
+// for good: a later slip doesn't take it away.
+export function slots(habits, done, today) {
+  const good = habits.filter(h => h.kind === 'good').map(h => ({ h, on: going(h), ...run(h, done.get(h.id), today) }));
+  const on = good.filter(g => g.on), total = SLOTS + good.filter(g => g.held).length;
+  const closest = on.filter(g => !g.held).sort((a, b) => b.run - a.run)[0] ?? null;
+  return { on: on.length, total, free: Math.max(0, total - on.length), closest: closest && { name: closest.h.name, run: closest.run, left: HOLD - closest.run } };
+}
+
+// Habits kept out of those due over the last finished days. Today isn't over, so it isn't counted.
+export function promises(habits, done, today, days = 7) {
+  let kept = 0, due = 0;
+  for (let i = 1, d = addDays(today, -1); i <= days; i++, d = addDays(d, -1)) for (const h of habits) if (isDaily(h) && wasOn(h, done.get(h.id), d)) { due++; if (done.get(h.id)?.has(d)) kept++; }
+  return { kept, due, percent: due ? Math.round(kept / due * 100) : null };
+}
+
+// ---- clean days: bad habits and quit dates ----
+export const cleanFrom = h => h.kind === 'quit' ? h.quitDate : h.cleanFrom ?? dayOf(h.createdAt);
+// Nothing to log: every day is clean unless you log that you gave in. Only finished days
+// count, so the number goes up when the day ends.
+export function clean(h, urges, today) {
+  const from = cleanFrom(h);
+  if (from > today) return { from, before: daysBetween(today, from), current: 0, best: 0, total: 0, slipToday: false, lastSlip: null };
+  const slips = new Set(urges.filter(u => u.habitId === h.id && u.result === 'gave' && u.date >= from && u.date <= today).map(u => u.date));
+  let current = 0, best = 0, total = 0;
+  for (let d = from; d < today; d = addDays(d, 1)) { if (slips.has(d)) current = 0; else { current++; total++; best = Math.max(best, current); } }
+  const slipToday = slips.has(today);
+  return { from, before: 0, current: slipToday ? 0 : current, best, total, slipToday, lastSlip: [...slips].sort().at(-1) ?? null };
+}
+
+// ---- urges: { id, date, startedAt, habitId, place, trigger, strength, result, endedAt } ----
+export const TIMER = 10 * 60000;
+export const RESULTS = [['passed', 'It passed'], ['swapped', 'I did the swap'], ['gave', 'I gave in']];
+export const PLACES = ['Home', 'Work', 'Outside', 'Travelling'], TRIGGERS = ['Bored', 'Tired', 'Stressed', 'On my own', 'On my phone'];
+// From the moment it started, not by counting: iOS pauses timers when the app is put away.
+export const timeLeft = (u, now) => Math.min(TIMER, Math.max(0, new Date(u.startedAt).getTime() + TIMER - now));
+export const clock = ms => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// The one you're in now. After 12 hours without a result it's just unfinished.
+export const openUrge = (urges, now) => urges.filter(u => !u.result && now - new Date(u.startedAt) < 12 * 36e5).sort((a, b) => a.startedAt.localeCompare(b.startedAt)).at(-1) ?? null;
+// What you've used most, then the starters.
+export function suggest(urges, field, starters, n = 8) {
+  const count = new Map();
+  for (const u of urges) if (u[field]) count.set(u[field], (count.get(u[field]) ?? 0) + 1);
+  const mine = [...count].sort((a, b) => b[1] - a[1]).map(([t]) => t), have = new Set(mine.map(t => t.toLowerCase()));
+  return [...mine, ...starters.filter(t => !have.has(t.toLowerCase()))].slice(0, n);
+}
+export const resisted = urges => { const l = urges.filter(u => u.result); return { all: l.length, beat: l.filter(u => u.result !== 'gave').length }; };
+
+// ---- Screen Time: { id: date, date, minutes, overrides } ----
+export const GOAL = 120, DROP = 30;
+export const hm = m => { const h = Math.floor(m / 60), r = m % 60; return h ? r ? `${h} hr ${r} min` : `${h} hr` : `${r} min`; };
+const average = l => l.length ? Math.round(l.reduce((n, r) => n + r.minutes, 0) / l.length) : null;
+// Week 1 is the average you start from. Then 30 minutes less every 2 weeks (weeks 2 and 3,
+// 4 and 5, and so on) until the target is under 2 hours, where it stays.
+export const weekTarget = (baseline, week) => week < 2 || baseline === null ? null : Math.max(GOAL, baseline - DROP * Math.floor(week / 2));
+export const onTarget = (minutes, target) => target === GOAL ? minutes < GOAL : minutes <= target;
+export function screenPlan(rows, startDate, today) {
+  const typed = rows.filter(r => Number.isFinite(r.minutes)).sort((a, b) => a.date.localeCompare(b.date));
+  const start = startDate ?? typed[0]?.date ?? null;
+  if (!start || start > today) return null;
+  const inWeek = w => typed.filter(r => r.date >= addDays(start, (w - 1) * 7) && r.date < addDays(start, w * 7));
+  const week = Math.floor(daysBetween(start, today) / 7) + 1, baseline = average(inWeek(1)), weeks = [];
+  for (let w = week; w >= 1; w--) { const l = inWeek(w), avg = average(l), target = weekTarget(baseline, w); weeks.push({ week: w, from: addDays(start, (w - 1) * 7), days: l.length, average: avg, target, ok: avg !== null && target !== null && onTarget(avg, target), overrides: rows.filter(r => r.date >= addDays(start, (w - 1) * 7) && r.date < addDays(start, w * 7)).reduce((n, r) => n + (r.overrides ?? 0), 0) }); }
+  const target = weekTarget(baseline, week);
+  return { start, week, day: daysBetween(start, today) + 1, baseline, target, nextDrop: target !== null && target > GOAL ? addDays(start, (Math.floor(week / 2) * 2 + 1) * 7) : null, weeks };
+}
+
+// Starter ideas for when you're bored. All editable in the app.
+export const BORED = [
+  { id: 'b1', minutes: 5, text: 'Drink a glass of water' }, { id: 'b2', minutes: 5, text: 'Step outside for some air' }, { id: 'b3', minutes: 5, text: 'Tidy one thing' },
+  { id: 'b4', minutes: 30, text: 'Go for a walk' }, { id: 'b5', minutes: 30, text: 'Read a chapter' }, { id: 'b6', minutes: 30, text: 'Cook something' },
+  { id: 'b7', minutes: 60, text: 'Work on a project' }, { id: 'b8', minutes: 60, text: 'Visit someone' }, { id: 'b9', minutes: 60, text: 'Learn something new' },
+];

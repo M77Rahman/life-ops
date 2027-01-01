@@ -53,7 +53,7 @@ Keep it in Files on your phone. Never put it in this repo. Everything below is m
 | Field | Choices |
 |---|---|
 | `dates.kind` | `event`, `deadline`, `islamic`, `birthday`. `expected: true` means the date may still move |
-| `habits.kind` | `core`, `good`, `bad`, `quit` (`quit` needs `quitDate`). Bad habits use `invisible`, `unattractive`, `difficult`, `unsatisfying`, `replacement` |
+| `habits.kind` | `core`, `good`, `bad`, `quit` (`quit` needs `quitDate`). Bad habits use `invisible`, `unattractive`, `difficult`, `unsatisfying`, `replacement`, and `cleanFrom` (the date clean days count from). New (`good`) habits wait until you tap Start, 3 at a time |
 | `templates.kind` | `work`, `off`, `other`. `mustBeUpBy` wins over sunrise; `getUp` is for the early-Fajr months |
 | `measures.kind` | `weight` (kg), `waist` (cm) |
 | `seasons.kind` | `ramadan`, `umrah` |

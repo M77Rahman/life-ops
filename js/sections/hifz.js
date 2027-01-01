@@ -62,6 +62,8 @@ export function Hifz({ sub, today }) {
     : html`${data.pages.length > 0 && html`<${Recite} key=${past ?? today} data=${data} day=${past ?? today} past=${!!past} />`}${!past && html`<${PageMap} data=${data} today=${today} />`}`)}</${Page}>`;
 }
 
+const COUNTS = n => n ? ` The new page and the last ${n === 1 ? 'page' : `${n} pages`} count for your streak. Older pages are optional.` : ' The new page counts for your streak.';
+
 // The day's list. One row is open at a time; choosing a number moves to the next.
 function Recite({ data, day, past }) {
   const [pick, setPick] = useState(null), { go, error } = useWrites();
@@ -72,7 +74,7 @@ function Recite({ data, day, past }) {
       <span class=${`badge ${r ? grade(r.mistakes) : ''}`}>${r ? GRADES[grade(r.mistakes)] : 'To recite'}</span></button>
     ${open === x.id && html`<${Mistakes} page=${x.page} value=${r?.mistakes} onPick=${n => { setPick(null); go(logRecital(day, x.id, n)); }} onClear=${r && (() => go(logRecital(day, x.id, null)))} />`}</div>`; };
   return html`${p.why && html`<${Note} title="Revision day">${WHY[p.why](p)}</${Note}>`}
-    ${planDone(p, has) ? html`<p class="good-text">Hifz is done for ${all.every(x => has.has(x.id)) ? 'this day' : 'this day. The rest keeps your older pages strong'}.</p>` : html`<p class="muted">Recite in salah, then tap how many mistakes you made.${p.type === 'new' ? ' The new page is what counts for your streak.' : ' The whole list counts for your streak.'}</p>`}
+    ${planDone(p, has) ? html`<p class="good-text">Hifz is done for ${all.every(x => has.has(x.id)) ? 'this day' : 'this day. The rest keeps your older pages strong'}.</p>` : html`<p class="muted">Recite in salah, then tap how many mistakes you made.${p.type === 'new' ? COUNTS(p.needs.length - 1) : ' The whole list counts for your streak.'}</p>`}
     <${ErrorNote} error=${error} />
     ${p.sections.map(([title, l]) => html`<${Card} key=${title}><div class="between"><h2>${title}</h2><small>${l.filter(x => has.has(x.id)).length} of ${l.length}</small></div><div>${l.map(row)}</div></${Card}>`)}
     ${p.waiting > 0 && html`<p class="muted">${plural(p.waiting, 'more older page')} ${p.waiting === 1 ? 'is' : 'are'} due and will come up over the next days.</p>`}`;

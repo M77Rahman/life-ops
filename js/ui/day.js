@@ -8,15 +8,15 @@ export function useDay() {
   useEffect(() => prayer.subscribe(() => set(lifeDay())), []);
   return d;
 }
-export function useNow() {
+export function useNow(every) {
   const [n, set] = useState(() => new Date());
-  useEvery(() => set(new Date()));
+  useEvery(() => set(new Date()), every);
   return n;
 }
-function useEvery(f) {
+function useEvery(f, every = 15000) {
   useEffect(() => {
-    const t = setInterval(f, 15000);
+    const t = setInterval(f, every);
     document.addEventListener('visibilitychange', f);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); };
-  }, []);
+  }, [every]);
 }

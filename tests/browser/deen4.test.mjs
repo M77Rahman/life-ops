@@ -61,8 +61,17 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     const today = await day(d), tick = `${today}|hifz`; await seed(d, { hifzPages: pages(4) }); await open('deen'); await d.see('New page: 901'); await d.tap('Recite and log');
     await d.press('6 or more mistakes on page 901'); await d.see('Hifz is done'); assert.deepEqual([(await has('ticks', tick, r => r?.value)).kind, (await row(d, 'hifzReviews', `${today}|1-001`)).mistakes], ['new', 6]);
     await starts('Page 901'); await d.press('1 mistake on page 901', 2); await has('hifzReviews', `${today}|1-001`, r => r.mistakes === 1); assert.equal((await rows(d, 'hifzReviews')).length, 1);
-    await go('deen', 'Deen'); await d.see('1 of 1 recited'); await d.tap('1 of 1 recited'); await starts('Page 901'); await d.tap('Clear this result'); await has('ticks', tick, r => !r); await d.see('The new page is what counts');
+    await go('deen', 'Deen'); await d.see('1 of 1 recited'); await d.tap('1 of 1 recited'); await starts('Page 901'); await d.tap('Clear this result'); await has('ticks', tick, r => !r); await d.see('The new page counts for your streak');
     await d.press('0 mistakes on page 901'); await has('ticks', tick, r => r?.value); await d.tap('Para 1'); await d.press('Page 901, Strong'); await d.see('Comes back'); await d.see('0, strong'); await inSheet('Close'); await closed();
+  });
+
+  await it('hifz: on a new-page day the streak needs the new page and the last 7, and older pages are optional', async () => {
+    const wed = await last(d, 3), tick = `${wed}|hifz`; await seed(d, { hifzPages: pages(20), hifzReviews: Array.from({ length: 9 }, (_, i) => res(plus(wed, i - 9), i + 1, 0)) });
+    await open(`deen/hifz/${wed}`); await d.see('The new page and the last 7 pages count for your streak. Older pages are optional.'); assert.deepEqual((await sections()).map(([n, l]) => [n, l.length]), [['New page', 1], ['Last 7 pages', 7], ['Older pages (optional), weakest first', 2]]);
+    await d.press('0 mistakes on page 910'); await has('hifzReviews', `${wed}|1-010`, r => !!r); await sleep(200); assert.ok(!await row(d, 'ticks', tick), 'the new page alone isn’t enough');
+    for (const p of [903, 904, 905, 906, 907, 908]) await d.press(`0 mistakes on page ${p}`); await has('hifzReviews', `${wed}|1-008`, r => !!r); await sleep(200); assert.ok(!await row(d, 'ticks', tick), 'one of the last 7 is left');
+    await d.press('0 mistakes on page 909'); await has('ticks', tick, r => r?.value && r.kind === 'new'); await d.see('The rest keeps your older pages strong'); // older pages not recited
+    await starts('Page 905'); await d.tap('Clear this result'); await has('ticks', tick, r => !r);
   });
 
   await it('hifz: Sunday review, then back to new pages on Monday', async () => {

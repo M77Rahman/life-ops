@@ -162,3 +162,14 @@ button.row { width: 100%; background: none; border: 0; text-align: left; } butto
 .key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--muted); } .key span { display: inline-flex; align-items: center; gap: 6px; } .key i { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--line); background: var(--bg); }
 .now b.plain { font-size: 17px; } .ritual { padding: 6px 0; } .ritual + .ritual { border-top: 1px solid var(--line); } .ritual .target { padding: 4px 0; }
 details > summary { font-weight: 600; min-height: 44px; display: flex; align-items: center; color: var(--accent); cursor: pointer; } details .card { padding: 0; }
+
+.btn.urge { border: 2px solid var(--accent); background: none; color: var(--accent); min-height: 56px; }
+.timer { background: var(--accent); color: var(--on-accent); border-radius: 24px; padding: 20px 16px; display: grid; justify-items: center; gap: 8px; text-align: center; font-weight: 600; } .timer b { font: 700 72px/1 var(--round); font-variant-numeric: tabular-nums; } .timer .bar { width: 100%; background: rgb(0 0 0 / .2); } .timer .bar div { background: var(--on-accent); }
+.vision.still { padding-right: 0; } .swap { font: 600 20px/1.35 var(--round); white-space: pre-wrap; }
+.week.three { grid-template-columns: repeat(3, 1fr); } .week.two { grid-template-columns: 1fr 1fr; } .week.three b { font-size: 28px; }
+.row-title { padding: 12px 0 4px; } .row-title + .row { border-top: 0; } .link-text { min-height: 44px; display: flex; align-items: center; font-weight: 500; } .label { font-weight: 500; } .block { display: block; }
+.link.inline { display: inline; margin: 0; padding: 12px 0; } .laws { display: grid; gap: 12px; } .laws dt { color: var(--muted); font-size: 15px; } .laws dd { margin: 0; }
+.days > small { text-align: center; min-height: 0; border: 0; background: none; font: 500 14px var(--round); color: var(--muted); } .days .later:disabled { opacity: .25; }
+.sign { width: 34px; text-align: center; font-weight: 700; } .steps { padding-left: 22px; display: grid; gap: 8px; }
+.night .step { display: flex; align-items: center; gap: 8px; } .night .step + .step { border-top: 1px solid var(--line); } .night .tick-row { flex: 1; }
+.btn:disabled { cursor: default; }

@@ -74,8 +74,9 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     const salah = p => d.run(p => [...document.querySelectorAll('.salah button')].find(b => b.innerText.startsWith(p)).click(), p);
     await salah('Fajr'); await d.tap('Jamaat'); await d.see('1 of 5'); await salah('Dhuhr'); await d.tap('Missed'); await d.see('Missed'); await d.see('1 of 5');
     await d.tap('Late'); await d.see('2 of 5'); await d.tap('Clear Dhuhr'); await d.see('1 of 5');
-    await go('today/habits'); await d.see('New core habit'); await d.type('New core habit', 'Fake habit'); await d.run(() => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Add habit'); b.click(); b.click(); });
-    await d.waitFor(() => document.querySelectorAll('button.row').length === 1); await d.type('New core habit', 'FAKE habit'); await d.tap('Add habit'); await d.see('already have'); await d.type('New core habit', '');
+    const add = async name => { await d.tap('Add habit'); await d.type('Habit', name); await d.tap('Core'); await d.run(() => { const b = [...document.querySelectorAll('.sheet button')].find(b => b.innerText.trim() === 'Save habit'); b.click(); b.click(); }); };
+    await go('habits'); const shut = () => d.waitFor(() => !document.querySelector('.sheet')); await add('Fake habit'); await shut(); await add('FAKE habit'); await d.see('already have'); await d.tap('Close'); await d.tap('Discard'); await shut();
+    assert.equal((await rows(d, 'habits')).length, 1);
     await go('today'); await d.press('Fake habit', 2); await d.press('Career work done'); await d.waitFor(() => document.querySelectorAll('.tick[aria-checked=true]').length === 2);
     await go('today/dates'); await d.tap('Add date'); await d.type('Name', 'Fake date'); await d.type('Date', await day(d, 12)); await d.tap('Save'); await d.see('12 days');
     await go('today/blocks'); await d.tap('Add block'); await d.type('Block', 'Fake block'); await d.type('Start', '03:00'); await d.type('End', '02:59');
