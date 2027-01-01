@@ -1,4 +1,5 @@
-// Every section, its icon, and the stage that builds it. `locked` needs the passcode.
+// Every section, its icon, and the stage that builds it. `locked` needs the passcode (Mind locks
+// some of its own pages).
 export const SECTIONS = [
   { id: 'today', title: 'Today', stage: 2 },
   { id: 'plan', title: 'Plan', stage: 2 },

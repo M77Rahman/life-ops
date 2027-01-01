@@ -69,7 +69,7 @@ export function LockSettings() {
   if (lock.locked) return html`<${Unlock} what="these settings" />`;
 
   if (!lock.isSet || mode === 'change') return html`<form onSubmit=${e => { e.preventDefault(); save.run(); }}><${Card} title=${lock.isSet ? 'Change passcode' : 'Set a passcode'}>
-    <p class="muted">Locks Money, Journal, your Sunday review, and backup and restore.</p>
+    <p class="muted">Locks Money, Journal, your Sunday review, backup and restore, and in Mind your ratings, decisions, setbacks and earlier entries.</p>
     ${lock.isSet && html`<${PassField} label="Current passcode" value=${old} onValue=${setOld} />`}
     <${PassField} label="New passcode" hint="4 to 12 digits" value=${a} onValue=${setA} />
     <${PassField} label="New passcode again" value=${b} onValue=${setB} />
