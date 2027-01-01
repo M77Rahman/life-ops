@@ -31,7 +31,7 @@ export function categoriesFrom(saved) {
 }
 
 // ---- transactions ----
-// { id, date, amount, text, kind, categoryId, accountId, sorted, auto, from, pair, person, carId, carPart, billId, billDue, note }
+// { id, date, amount, text, kind, categoryId, accountId, sorted, auto, from, pair, pairOnly, notPair, person, carId, carPart, billId, billDue, note }
 // kind: 'spend' (money in with this kind is a refund), 'income', 'transfer' between your own accounts,
 // 'car' (kept with the car, not your spending), or 'ignored' (deleted, but remembered so the bank file
 // can't bring it back). `from` is the bank's own line: { date, amount, text, batch }. `sorted` = you
@@ -58,6 +58,23 @@ export function shop(text) {
 const squash = s => s.toLowerCase().replace(/\s+/g, ' ').trim();
 export const isOwn = (text, words) => words.some(w => squash(w).length >= 3 && squash(text).includes(squash(w)));
 export const sameKey = t => `${t.amount < 0 ? 'out' : 'in'}|${shop(t.from?.text ?? t.text)}`;
+
+// ---- transfers between two of your accounts ----
+// The same amount out of one and into another within 3 days might be a transfer, or a coffee and a
+// friend paying you back. It's only paired by itself when a line has a transfer word (planImport).
+// Otherwise both keep counting, and Sort asks. Saying no is kept as `notPair` on the line out.
+// `pairOnly` = you said yes to this pair, which says nothing about other lines with the same name.
+export const PAIR_DAYS = 3;
+export const canPair = t => !!t.from && counted(t) && !t.pair && (t.kind === 'transfer' || (!t.sorted && !t.auto));
+export function possiblePairs(txs) {
+  const into = new Map(), found = [], used = new Set(), out = [];
+  for (const t of txs) if (canPair(t)) { if (t.amount < 0) out.push(t); else into.set(t.amount, [...(into.get(t.amount) ?? []), t]); }
+  for (const a of out) for (const b of into.get(-a.amount) ?? []) { const gap = Math.abs(daysBetween(a.date, b.date)); if (a.accountId !== b.accountId && gap <= PAIR_DAYS && !(a.kind === 'transfer' && b.kind === 'transfer') && !a.notPair?.includes(b.id)) found.push({ out: a, in: b, gap }); }
+  return found.sort((x, y) => x.gap - y.gap || y.out.date.localeCompare(x.out.date) || x.out.id.localeCompare(y.out.id) || x.in.id.localeCompare(y.in.id)).filter(p => !used.has(p.out.id) && !used.has(p.in.id) && used.add(p.out.id) && used.add(p.in.id));
+}
+// What's left of a pair when its other side is deleted, undone or turns out to be something else. It only
+// stays a transfer if that's true without the pair. If not it counts again, and goes back to Sort.
+export const unpair = (t, words) => (t.sorted && !t.pairOnly) || isOwn(t.from?.text ?? t.text, words) ? { ...t, pair: null, pairOnly: false } : { ...t, pair: null, pairOnly: false, kind: t.amount < 0 ? 'spend' : 'income', categoryId: null, sorted: false, auto: false };
 
 // ---- budgets: { id: 'month|category', month, categoryId, amount }. Each lasts until you change it. ----
 export function budgetsFor(budgets, month) {

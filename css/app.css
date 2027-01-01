@@ -201,3 +201,4 @@ blockquote { padding-left: 14px; border-left: 3px solid var(--accent); }
 .saved { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 500; }
 span.bar { display: block; }
 .week.three.sum3 b { font-size: 18px; white-space: nowrap; }
+.answers { padding: 10px 0 14px; }

@@ -4,7 +4,7 @@ import { isDay } from '../core/dates.js';
 import { UserError, uid } from '../core/util.js';
 import { dayName } from '../logic/tasks.js';
 import { addMonths, monthName } from '../logic/mind.js';
-import { FAMILY, categoriesFrom, toPence, signed, typed, sameKey, toSort } from '../logic/money.js';
+import { FAMILY, categoriesFrom, toPence, signed, typed, sameKey, toSort, possiblePairs, unpair, canPair } from '../logic/money.js';
 
 const STORES = ['accounts', 'categories', 'transactions', 'importBatches', 'budgets', 'bills', 'pots', 'potBalances', 'investments', 'cars', 'carEntries', 'zakat', 'netWorth', 'weeklyReviews', 'settings'];
 export const WORDS = 'transferWords';
@@ -42,14 +42,21 @@ export const TxRow = ({ t, d, today, onOpen }) => html`<button type="button" cla
 
 // Sorting one sorts the others like it that you haven't looked at yet. Returns how many changed.
 export const sortLike = (txs, ids, patch) => db.tx('transactions', 'readwrite', async t => {
-  const first = txs.find(x => x.id === ids[0]), others = first ? toSort(await req(t.objectStore('transactions').getAll())).filter(x => !ids.includes(x.id) && sameKey(x) === sameKey(first)) : [];
-  for (const id of ids) await db.change(t, 'transactions', id, old => old && { ...old, ...patch, sorted: true, auto: false });
+  const first = txs.find(x => x.id === ids[0]), all = await req(t.objectStore('transactions').getAll()), asked = new Set(possiblePairs(all).flatMap(p => [p.out.id, p.in.id])), others = first ? toSort(all).filter(x => !ids.includes(x.id) && !asked.has(x.id) && sameKey(x) === sameKey(first)) : [];
+  for (const id of ids) await db.change(t, 'transactions', id, old => old && { ...old, ...patch, sorted: true, auto: false, pairOnly: false });
   for (const x of others) await db.change(t, 'transactions', x.id, old => ({ ...old, ...patch, sorted: false, auto: true }));
   return ids.length + others.length;
 });
+// Your answer to "Possible transfer". Yes makes both a transfer. No leaves both counting, and isn't asked again.
+export const answerPair = (p, yes) => db.tx('transactions', 'readwrite', async t => {
+  const get = id => req(t.objectStore('transactions').get(id)), a = await get(p.out.id), b = await get(p.in.id);
+  if (!a || !b || !canPair(a) || !canPair(b)) return; // changed in the meantime
+  if (!yes) { await db.change(t, 'transactions', a.id, old => ({ ...old, notPair: [...(old.notPair ?? []), b.id] })); return; }
+  for (const [x, other] of [[a, b], [b, a]]) await db.change(t, 'transactions', x.id, old => ({ ...old, kind: 'transfer', categoryId: null, pair: other.id, ...(!old.sorted && { sorted: true, auto: false, pairOnly: true }) }));
+});
 // A bank line you delete is remembered as deleted, so the next import can't bring it back.
-export const deleteTx = t => db.tx('transactions', 'readwrite', async tx => {
-  if (t.pair) await db.change(tx, 'transactions', t.pair, old => old && { ...old, pair: null });
+export const deleteTx = (t, words) => db.tx('transactions', 'readwrite', async tx => {
+  if (t.pair) await db.change(tx, 'transactions', t.pair, old => old && unpair(old, words));
   if (t.from) await db.change(tx, 'transactions', t.id, old => old && { ...old, kind: 'ignored', pair: null, billId: null, billDue: null }); else await req(tx.objectStore('transactions').delete(t.id));
 });
 
@@ -66,12 +73,12 @@ export function TxSheet({ tx, d, today, onClose, preset = {}, title }) {
     const patch = { kind: f.kind, categoryId: f.kind === 'spend' ? f.categoryId : null, person: f.kind === 'spend' && f.categoryId === FAMILY && f.person.trim() ? f.person.trim() : null, carId: f.kind === 'car' ? f.carId : null, carPart: f.kind === 'car' ? f.carPart : null };
     await db.tx('transactions', 'readwrite', async t => {
       const old = tx && await req(t.objectStore('transactions').get(tx.id));
-      if (old?.pair && f.kind !== 'transfer') await db.change(t, 'transactions', old.pair, o => o && { ...o, pair: null });
-      await db.change(t, 'transactions', f.id, o => ({ accountId: null, from: null, pair: null, ...o, ...patch, ...(o?.pair && f.kind !== 'transfer' && { pair: null }), date, amount: p, text: bank ? o.text : f.text.trim(), note: f.note.trim(), sorted: true, auto: false }));
+      if (old?.pair && f.kind !== 'transfer') await db.change(t, 'transactions', old.pair, o => o && unpair(o, d.words));
+      await db.change(t, 'transactions', f.id, o => ({ accountId: null, from: null, pair: null, ...o, ...patch, ...(f.kind !== 'transfer' && { pair: null, pairOnly: false }), date, amount: p, text: bank ? o.text : f.text.trim(), note: f.note.trim(), sorted: true, auto: false }));
     });
-    if (bank && f.kind !== 'car') await sortLike(d.txs, [tx.id], { kind: patch.kind, categoryId: patch.categoryId });
+    if (bank && f.kind !== 'car' && !(tx.pairOnly && f.kind === 'transfer')) await sortLike(d.txs, [tx.id], { kind: patch.kind, categoryId: patch.categoryId });
   };
-  return html`<${Form} title=${title ?? (tx ? bank ? 'Bank line' : 'Edit' : 'Add')} name=${tx ? `tx.${tx.id}` : `tx.new.${preset.categoryId ?? ''}`} start=${start} save=${save} onClose=${onClose} remove=${tx && { run: () => deleteTx(tx), sure: bank ? 'Tap again. It won’t come back when you import' : undefined }}>${(f, set) => html`
+  return html`<${Form} title=${title ?? (tx ? bank ? 'Bank line' : 'Edit' : 'Add')} name=${tx ? `tx.${tx.id}` : `tx.new.${preset.categoryId ?? ''}`} start=${start} save=${save} onClose=${onClose} remove=${tx && { run: () => deleteTx(tx, d.words), sure: bank ? 'Tap again. It won’t come back when you import' : undefined }}>${(f, set) => html`
     ${bank ? html`<div class="tip"><b>${signed(tx.amount)}</b><p>${tx.from.text}</p><p class="muted small-text">${dayName(tx.from.date, today)}, ${d.accounts.find(a => a.id === tx.accountId)?.name ?? 'bank'}</p></div>`
       : html`<${Money} value=${f.amount} onValue=${v => set({ amount: v })} /><${Chips} label="Which way?" value=${f.way} options=${[['out', 'Money out'], ['in', 'Money in']]} onChange=${v => set({ way: v, ...(v === 'in' && f.kind === 'spend' && !tx && { kind: 'income' }), ...(v === 'out' && f.kind === 'income' && { kind: 'spend' }) })} />`}
     <${Chips} label="What is it?" value=${f.kind} options=${[['spend', (bank ? tx.amount < 0 : f.way === 'out') ? 'Spending' : 'Refund'], ...((bank ? tx.amount > 0 : f.way === 'in') ? [['income', 'Income']] : []), ['transfer', 'My own transfer'], ...(d.cars.length ? [['car', 'For a car']] : [])]} onChange=${v => set({ kind: v })} />

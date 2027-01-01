@@ -3,7 +3,7 @@ import { db, req } from '../core/db.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { formatDay, formatMoment } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
-import { exact, signed, pounds, typed, toSort } from '../logic/money.js';
+import { exact, signed, pounds, typed, toSort, unpair, possiblePairs } from '../logic/money.js';
 import { readTable, guess, mapProblem, readRows, closing, planImport } from '../logic/csv.js';
 import { Form, Money, amount, pastDay, Remove, WORDS } from './money-ui.js';
 
@@ -30,11 +30,11 @@ export const runImport = (accountId, bank, table, map, apart) => db.tx(['transac
   if (end) await db.change(t, 'accounts', accountId, old => old && (!old.balanceOn || old.balanceOn <= end.date) ? { ...old, balance: end.balance, balanceOn: end.date } : null);
   return { ...done, batch };
 });
-export const undoImport = batch => db.tx(['transactions', 'importBatches'], 'readwrite', async t => {
-  const txs = await req(t.objectStore('transactions').getAll()), gone = new Set(txs.filter(x => x.from?.batch === batch && x.id.startsWith(`${batch}|`)).map(x => x.id));
+export const undoImport = batch => db.tx(['transactions', 'importBatches', 'settings'], 'readwrite', async t => {
+  const words = ((await req(t.objectStore('settings').get(WORDS)))?.value ?? []).map(w => w.text), txs = await req(t.objectStore('transactions').getAll()), gone = new Set(txs.filter(x => x.from?.batch === batch && x.id.startsWith(`${batch}|`)).map(x => x.id));
   for (const x of txs) if (x.from?.batch === batch && x.kind === 'ignored') gone.add(x.id); // deleted by you: stays deleted
   for (const id of gone) await req(t.objectStore('transactions').delete(id));
-  for (const x of txs) if (!gone.has(x.id) && (x.from?.batch === batch || gone.has(x.pair))) await db.change(t, 'transactions', x.id, old => ({ ...old, ...(gone.has(x.pair) && { pair: null }), ...(x.from?.batch === batch && { from: null, accountId: null }) }));
+  for (const x of txs) if (!gone.has(x.id) && (x.from?.batch === batch || gone.has(x.pair))) await db.change(t, 'transactions', x.id, old => ({ ...(gone.has(x.pair) ? unpair(old, words) : old), ...(x.from?.batch === batch && { from: null, accountId: null }) }));
   await req(t.objectStore('importBatches').delete(batch));
 });
 
@@ -76,6 +76,7 @@ function Job({ job, d, set, onStop, onDone }) {
   const { account, table, map, step } = job, bank = bankKey(account), [apart, setApart] = useState(new Set()), [many, setMany] = useState(15);
   const put = patch => set({ map: { ...map, ...patch } }), bad = mapProblem(map), got = bad ? null : readRows(table, map), { rows, left, problems } = got ?? { rows: [], left: {}, problems: [] };
   const plan = rows.length ? planImport(rows, { txs: d.txs, bills: d.bills, words: d.words }, account.id, apart) : { add: [], match: [], already: 0, other: 0 };
+  const maybe = new Set(possiblePairs([...d.txs, ...plan.add.map(r => ({ ...r, id: `new|${r.line}`, from: r }))]).flatMap(p => [p.out.id, p.in.id]));
   const go = useAction(async () => onDone(await runImport(account.id, bank, table, map, apart)));
   const stop = html`<${Button} onClick=${onStop}>Stop, import nothing</${Button}>`, side = l => l.reduce((n, r) => n + r.amount, 0), out = plan.add.filter(r => r.amount < 0 && r.kind !== 'transfer'), came = plan.add.filter(r => r.amount > 0 && r.kind !== 'transfer'), moved = plan.add.filter(r => r.kind === 'transfer');
   if (step === 'match') {
@@ -95,7 +96,7 @@ function Job({ job, d, set, onStop, onDone }) {
     ${problems.length > 0 && html`<${Note} tone="bad" title=${`${plural(problems.length, 'line')} can’t be read and won’t be added`}><ul>${problems.slice(0, 5).map(p => html`<li>Line ${p.line}: ${p.why}.</li>`)}</ul></${Note}>`}
     ${plan.match.length > 0 && html`<${Card} class="rows"><h2 class="row-title">Same as spends you added</h2><p class="muted">These are joined together, not counted twice.</p>${plan.match.map(({ row: r, tx }) => html`<div class="row" key=${r.line}><span class="row-text"><b>${r.text}</b><small>${exact(Math.abs(r.amount))}, yours on ${day(tx.date)}</small></span><button type="button" class="btn small" onClick=${() => setApart(new Set([...apart, r.line]))}>Not the same</button></div>`)}</${Card}>`}
     ${moved.length > 0 && html`<${Card} class="rows"><h2 class="row-title">Transfers between your accounts</h2><p class="muted">Not spending or income. If one is wrong, change it after in Spending.</p>${moved.slice(0, many).map(r => row(r))}</${Card}>`}
-    ${out.length + came.length > 0 && html`<${Card} class="rows"><h2 class="row-title">New</h2>${[...out, ...came].sort((a, b) => b.date.localeCompare(a.date)).slice(0, many).map(r => row(r, r.auto ? r.kind === 'income' ? 'Income' : d.categories.find(c => c.id === r.categoryId)?.name : ''))}</${Card}>`}
+    ${out.length + came.length > 0 && html`<${Card} class="rows"><h2 class="row-title">New</h2>${[...out, ...came].sort((a, b) => b.date.localeCompare(a.date)).slice(0, many).map(r => row(r, maybe.has(`new|${r.line}`) ? 'Possible transfer. Sort will ask' : r.auto ? r.kind === 'income' ? 'Income' : d.categories.find(c => c.id === r.categoryId)?.name : ''))}</${Card}>`}
     ${Math.max(out.length + came.length, moved.length) > many && html`<${Button} onClick=${() => setMany(many + 100)}>Show more</${Button}>`}
     <${ErrorNote} error=${go.error} /><${Button} kind="main" busy=${go.busy} disabled=${!rows.length} onClick=${go.run}>${plan.add.length + plan.match.length ? `Import ${plural(plan.add.length + plan.match.length, 'line')}` : 'Nothing new to add. Finish'}</${Button}><${Button} onClick=${() => set({ step: 'match' })}>Change the columns</${Button}>${stop}`;
 }

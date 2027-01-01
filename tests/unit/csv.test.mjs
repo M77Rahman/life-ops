@@ -1,6 +1,7 @@
 // Bank files. The column names are guesses at common layouts and every line is made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { possiblePairs, unpair, spent, income, toSort } from '../../js/logic/money.js';
 import { parseCsv, readTable, ukDate, bankPence, guess, mapProblem, readRows, closing, planImport } from '../../js/logic/csv.js';
 
 const ONE = 'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance', TWO = 'Transaction Date,Transaction Type,Description,Debit Amount,Credit Amount,Balance';
@@ -63,11 +64,42 @@ test('a spend added by hand is matched once, up to 5 days before the bank shows 
   const nearer = plan(rows, [hand('far', '2030-02-06', -450), hand('near', '2030-02-09', -450)]); assert.equal(nearer.match[0].tx.id, 'near'); assert.equal(plan(rows, [hand('h', '2030-02-09', -450)], { apart: new Set([2]) }).add.length, 1);
   assert.equal(plan(rows, saved(plan(rows, [hand('h', '2030-02-09', -450)]))).already, 1); // and the next import knows it
 });
-test('transfers between your own accounts are found, and never spending or income', () => {
-  const out = saved(plan([row(2, '2030-02-10', -20000, 'To fake card')], [], { account: 'A' })), p = plan([row(2, '2030-02-12', 20000, 'Top up')], out, { account: 'B' }); assert.deepEqual([p.add[0].kind, p.add[0].pair, p.add[0].auto], ['transfer', 'b|2', true]);
-  assert.equal(plan([row(2, '2030-02-14', 20000, 'Top up')], out, { account: 'B' }).add[0].kind, 'income'); assert.equal(plan([row(2, '2030-02-12', 20000, 'Top up')], out, { account: 'A' }).add[0].kind, 'income');
-  assert.equal(plan([row(2, '2030-02-12', 20000, 'Top up')], [{ ...out[0], sorted: true, categoryId: 'fun' }], { account: 'B' }).add[0].kind, 'income'); // you said it was spending
-  const w = plan([row(2, '2030-02-10', -5000, 'FAKE INVEST CO'), row(3, '2030-02-11', 700, 'Example Me')], [], { words: ['fake invest', 'example me'] }); assert.deepEqual(w.add.map(r => r.kind), ['transfer', 'transfer']);
+// What's saved after an import, both sides of any pair included, as the app does it.
+const both = (txs, p, batch, account) => [...txs.map(t => { const r = p.add.find(r => r.pair === t.id); return r ? { ...t, kind: 'transfer', categoryId: null, auto: !t.sorted, pair: `${batch}|${r.line}` } : t; }), ...saved(p, batch).map(t => ({ ...t, accountId: account }))];
+const two2 = (out, back, words = []) => { const a = both([], plan([out], [], { words }), 'a', 'A'); return both(a, plan([back], a, { account: 'B', words }), 'b', 'B'); };
+test('a coffee and the same amount from a friend both keep counting, and are only asked about', () => {
+  const t = two2(row(2, '2030-02-10', -500, 'FAKE COFFEE'), row(2, '2030-02-11', 500, 'FAKE FRIEND')); assert.deepEqual(t.map(x => [x.kind, x.pair, x.auto]), [['spend', null, false], ['income', null, false]]);
+  assert.deepEqual([spent(t), income(t), toSort(t).length], [500, 500, 2]); assert.deepEqual(possiblePairs(t).map(p => [p.out.id, p.in.id]), [['a|2', 'b|2']]);
+  assert.deepEqual(two2(row(2, '2030-02-10', -500, 'FAKE COFFEE'), row(2, '2030-02-11', 500, 'FAKE FRIEND'), ['example me']).map(x => x.kind), ['spend', 'income']); // having a word doesn't change it unless a line has it
+  const no = t.map(x => x.id === 'a|2' ? { ...x, notPair: ['b|2'] } : x); assert.deepEqual([possiblePairs(no), spent(no), income(no)], [[], 500, 500]); // you said no: not asked again
+});
+test('a real transfer with a transfer word on either line pairs by itself and never counts', () => {
+  for (const [out, back] of [['TO EXAMPLE ME', 'TOP UP'], ['TO FAKE CARD', 'FROM EXAMPLE ME'], ['TO EXAMPLE ME', 'FROM EXAMPLE ME']]) { const t = two2(row(2, '2030-02-10', -20000, out), row(2, '2030-02-12', 20000, back), ['Example Me']); assert.deepEqual(t.map(x => [x.kind, x.pair]), [['transfer', 'b|2'], ['transfer', 'a|2']]); assert.deepEqual([spent(t), income(t), toSort(t).length, possiblePairs(t).length], [0, 0, 0, 0]); }
+});
+test('a real transfer without a transfer word counts until you say yes', () => {
+  const t = two2(row(2, '2030-02-10', -20000, 'TO FAKE CARD'), row(2, '2030-02-12', 20000, 'TOP UP')), [p] = possiblePairs(t); assert.deepEqual([spent(t), income(t), p.out.id, p.in.id], [20000, 20000, 'a|2', 'b|2']);
+  const yes = t.map(x => ({ ...x, kind: 'transfer', sorted: true, pairOnly: true, pair: x.id === 'a|2' ? 'b|2' : 'a|2' })); assert.deepEqual([spent(yes), income(yes), possiblePairs(yes)], [0, 0, []]);
+  assert.deepEqual(plan([row(9, '2030-03-20', 700, 'TOP UP')], yes, { account: 'B' }).add.map(r => [r.kind, r.auto]), [['income', false]]); // one yes isn't a yes to every line with that name
+});
+test('possible transfers: 3 days, two different accounts, same amount, and not ones you’ve already sorted', () => {
+  const n = (date, amount = 500, o = {}) => possiblePairs(two2(row(2, '2030-03-30', -500, 'Fake a'), row(2, date, amount, 'Fake b')).map(x => x.id === 'b|2' ? { ...x, ...o } : x)).length;
+  assert.deepEqual(['2030-03-26', '2030-03-27', '2030-04-02', '2030-04-03'].map(d => n(d)), [0, 1, 1, 0]); // over the clock change and the month end
+  assert.deepEqual([n('2030-03-30', 501), n('2030-03-30', -500), n('2030-03-30', 500, { accountId: 'A' }), n('2030-03-30', 500, { sorted: true }), n('2030-03-30', 500, { auto: true }), n('2030-03-30', 500, { kind: 'ignored' }), n('2030-03-30', 500, { kind: 'transfer', sorted: true })], [0, 0, 0, 0, 0, 0, 1]);
+  const l = (id, date, amount, accountId) => ({ ...hand(id, date, amount, { accountId, sorted: false, categoryId: null }), kind: amount < 0 ? 'spend' : 'income', text: id, from: { date, amount, text: id, batch: 'b' } }); assert.deepEqual(possiblePairs([l('a', '2030-02-10', -5, 'A'), l('far', '2030-02-12', 5, 'B'), l('near', '2030-02-10', 5, 'B')]).map(p => p.in.id), ['near']); // each line once, the closest first
+});
+test('a transfer word doesn’t swallow a coffee when it isn’t clear which line it belongs to', () => {
+  const w = { words: ['example me'] }, a = both([], plan([row(2, '2030-02-10', -500, 'FAKE COFFEE'), row(3, '2030-02-10', -500, 'TO FAKE CARD')]), 'a', 'A'), p = plan([row(2, '2030-02-10', 500, 'FROM EXAMPLE ME')], a, { ...w, account: 'B' }); assert.deepEqual([p.add[0].kind, p.add[0].pair], ['transfer', null]); assert.equal(possiblePairs(both(a, p, 'b', 'B')).length, 1);
+  const x = both([], plan([row(2, '2030-02-10', 500, 'FROM EXAMPLE ME')], [], w), 'a', 'A'), q = plan([row(2, '2030-02-10', -500, 'FAKE COFFEE'), row(3, '2030-02-10', -500, 'TO FAKE CARD')], x, { ...w, account: 'B' }); assert.deepEqual(q.add.map(r => [r.kind, r.pair]), [['spend', null], ['spend', null]]);
+  const own = plan([row(2, '2030-02-10', -500, 'FAKE COFFEE'), row(3, '2030-02-10', -500, 'TO EXAMPLE ME')], x, { ...w, account: 'B' }); assert.deepEqual(own.add.filter(r => r.kind === 'spend').map(r => r.text), ['FAKE COFFEE']);
+  assert.equal(plan([row(2, '2030-02-12', 500, 'FROM EXAMPLE ME')], [{ ...a[0], sorted: true, categoryId: 'fun' }], { ...w, account: 'B' }).add[0].pair, null); // you said it was spending
+});
+test('when a pair is broken, the side that was only a transfer because of it counts again', () => {
+  const t = { ...hand('x', '2030-02-10', 500, { accountId: 'B' }), kind: 'transfer', categoryId: null, pair: 'y', text: 'FAKE FRIEND' }, back = { kind: 'income', sorted: false, auto: false, pair: null }, of = (o, words = []) => { const { kind, sorted, auto, pair } = unpair({ ...t, ...o }, words); return { kind, sorted, auto, pair }; };
+  assert.deepEqual(of({ pairOnly: true }), back); assert.deepEqual(of({ sorted: false, auto: true }), back); assert.equal(of({ amount: -500, pairOnly: true }).kind, 'spend');
+  assert.deepEqual(of({}), { kind: 'transfer', sorted: true, auto: false, pair: null }); assert.equal(of({ pairOnly: true }, ['fake friend']).kind, 'transfer'); // you chose it yourself, or it has a word
+});
+test('transfer words alone: an investment account is a transfer without its other side', () => {
+  assert.deepEqual(plan([row(2, '2030-02-10', -5000, 'FAKE INVEST CO'), row(3, '2030-02-11', 700, 'Example Me')], [], { words: ['fake invest', 'example me'] }).add.map(r => r.kind), ['transfer', 'transfer']);
 });
 test('a shop you’ve sorted is sorted next time, by the latest choice, and a refund isn’t a spend', () => {
   const was = (date, o) => ({ ...hand(`x${date}`, date, -500, o), text: 'FAKE SHOP 12', from: { date, amount: -500, text: 'FAKE SHOP 12', batch: 'z' }, accountId: 'A' }), txs = [was('2030-01-01', { categoryId: 'fun' }), was('2030-01-09', { categoryId: 'groceries' }), { ...was('2030-01-20', { categoryId: 'health' }), sorted: false, auto: true }];

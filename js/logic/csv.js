@@ -1,6 +1,6 @@
 import { isDay, daysBetween } from '../core/dates.js';
 import { UserError } from '../core/util.js';
-import { MAX, sameKey, counted, dueDates, isOwn } from './money.js';
+import { MAX, sameKey, counted, dueDates, isOwn, canPair, PAIR_DAYS } from './money.js';
 
 // ---- reading the file ----
 // Copes with quotes, commas and line breaks inside quotes, and ; or tab between columns.
@@ -117,14 +117,21 @@ export function closing(rows) {
 // one, adds nothing twice. Two identical lines on one day are both real: lines are counted, not just
 // looked up, so if the file has two and one is saved, one more is added.
 const plain = s => s.toLowerCase().replace(/\s+/g, ' ').trim(), key = r => `${r.date}|${r.amount}|${plain(r.text)}`;
-export const MATCH_BEFORE = 5, MATCH_AFTER = 1, PAIR_DAYS = 3;
+export const MATCH_BEFORE = 5, MATCH_AFTER = 1;
 const near = (d, list) => list.sort((a, b) => Math.abs(daysBetween(a.date, d)) - Math.abs(daysBetween(b.date, d)))[0] ?? null;
 export function planImport(rows, { txs, bills, words }, accountId, apart = new Set()) {
   const have = new Map(), elsewhere = new Set(), learnt = new Map(), used = new Set(), add = [], match = []; let already = 0, other = 0;
   for (const t of txs) if (t.from) { if (t.accountId === accountId) have.set(key(t.from), (have.get(key(t.from)) ?? 0) + 1); else elsewhere.add(key(t.from)); }
   // The newest thing you chose for each shop, in each direction.
-  for (const t of txs) if (t.sorted && counted(t) && t.kind !== 'car') { const k = sameKey(t), o = learnt.get(k); if (!o || o.date < t.date || (o.date === t.date && (o.updatedAt ?? '') < (t.updatedAt ?? ''))) learnt.set(k, t); }
+  for (const t of txs) if (t.sorted && counted(t) && t.kind !== 'car' && !t.pairOnly) { const k = sameKey(t), o = learnt.get(k); if (!o || o.date < t.date || (o.date === t.date && (o.updatedAt ?? '') < (t.updatedAt ?? ''))) learnt.set(k, t); }
   const paid = new Set(txs.filter(t => t.billId && counted(t)).map(t => `${t.billId}|${t.billDue}`));
+  // The other side of a transfer, only if one of the two lines has a transfer word. If two different
+  // names fit, it isn't clear which it is, so neither is paired and Sort asks.
+  const close = (a, b) => Math.abs(daysBetween(a.date, b.date)) <= PAIR_DAYS, oneName = l => new Set(l.map(sameKey)).size === 1;
+  const otherSide = (r, own) => {
+    const fits = txs.filter(x => x.amount === -r.amount && canPair(x) && x.accountId !== accountId && !used.has(x.id) && close(x, r)), named = fits.filter(x => isOwn(x.from.text, words)), list = named.length ? named : own ? fits : [], x = oneName(list) ? near(r.date, list) : null;
+    return x && (own || oneName(rows.filter(q => q.amount === r.amount && close(q, x) && (learnt.get(sameKey(q))?.kind ?? 'transfer') === 'transfer'))) ? x : null;
+  };
   for (const r of rows) {
     const k = key(r), n = have.get(k) ?? 0;
     if (n) { have.set(k, n - 1); already++; continue; }
@@ -134,7 +141,7 @@ export function planImport(rows, { txs, bills, words }, accountId, apart = new S
     if (mine) { used.add(mine.id); match.push({ row: r, tx: mine }); continue; }
     const t = { line: r.line, date: r.date, amount: r.amount, text: r.text, accountId, kind: r.amount < 0 ? 'spend' : 'income', categoryId: null, sorted: false, auto: false, pair: null }, old = learnt.get(sameKey(r));
     const own = isOwn(r.text, words), known = old && old.kind !== 'transfer' && !own;
-    const pair = known ? null : near(r.date, txs.filter(x => x.from && counted(x) && x.accountId !== accountId && !x.pair && !used.has(x.id) && x.amount === -r.amount && Math.abs(daysBetween(x.date, r.date)) <= PAIR_DAYS && (x.kind === 'transfer' || (!x.sorted && !x.auto))));
+    const pair = known ? null : otherSide(r, own);
     if (pair) { used.add(pair.id); Object.assign(t, { kind: 'transfer', auto: true, pair: pair.id }); }
     else if (own) Object.assign(t, { kind: 'transfer', auto: true });
     else if (old) {

@@ -1,10 +1,10 @@
-import { html, useState, useAction, useWrites, Card, Button, LinkRow, ErrorNote, Note, Icon, Area } from '../ui/kit.js';
+import { html, useState, useRef, useAction, useWrites, Card, Button, LinkRow, ErrorNote, Note, Icon, Area } from '../ui/kit.js';
 import { ListEditor } from '../ui/text.js';
 import { addDays, mondayOf, formatDay } from '../core/dates.js';
 import { plural } from '../core/util.js';
 import { monthOf, monthName, isMonth } from '../logic/mind.js';
-import { FAMILY, isOwn, inMonth, between, spent, income, byCategory, budgetsFor, newest, toSort, sameKey, shop, pounds, exact, signed, week, reviewId, reviewDue, unpaid, counted } from '../logic/money.js';
-import { TxRow, TxSheet, MonthBar, Bar, Form, catName, shownCats, sortLike, WORDS } from './money-ui.js';
+import { FAMILY, isOwn, inMonth, between, spent, income, byCategory, budgetsFor, newest, toSort, possiblePairs, sameKey, shop, pounds, exact, signed, week, reviewId, reviewDue, unpaid, counted } from '../logic/money.js';
+import { TxRow, TxSheet, MonthBar, Bar, Form, catName, shownCats, sortLike, answerPair, WORDS } from './money-ui.js';
 import { saveNoted } from './decisions.js';
 
 const short = d => formatDay(d, { day: 'numeric', month: 'short' });
@@ -27,11 +27,16 @@ export function Spending({ d, today, id }) {
 // Bank lines nobody has explained yet, one card for each shop. One tap sorts them all, and the app
 // does the same with new ones from that shop.
 export function Sort({ d, today }) {
-  const { go, error } = useWrites(), [open, setOpen] = useState(null), [did, setDid] = useState(null), groups = new Map();
-  for (const t of toSort(d.txs).sort(newest)) { const k = sameKey(t); groups.set(k, [...(groups.get(k) ?? []), t]); }
-  const list = [...groups.values()], set = (g, patch, as) => go(sortLike(d.txs, g.map(t => t.id), { categoryId: null, ...patch }).then(n => setDid(`${plural(n, 'line')} saved as ${as}.`)));
+  const { go, error } = useWrites(), [open, setOpen] = useState(null), [did, setDid] = useState(null), last = useRef(0), groups = new Map(), pairs = possiblePairs(d.txs), asked = new Set(pairs.flatMap(p => [p.out.id, p.in.id]));
+  for (const t of toSort(d.txs).filter(t => !asked.has(t.id)).sort(newest)) { const k = sameKey(t); groups.set(k, [...(groups.get(k) ?? []), t]); }
+  // The second half of a double tap could land on the next card, which has just moved up.
+  const once = f => { if (Date.now() - last.current < 400) return; last.current = Date.now(); f(); };
+  const answer = (p, yes) => once(() => go(answerPair(p, yes).then(() => setDid(yes ? 'Saved as a transfer. Neither one counts.' : 'Both still count.'))));
+  const list = [...groups.values()], set = (g, patch, as) => once(() => go(sortLike(d.txs, g.map(t => t.id), { categoryId: null, ...patch }).then(n => setDid(`${plural(n, 'line')} saved as ${as}.`))));
   return html`${did && html`<p class="good-text" role="status">${did}</p>`}<${ErrorNote} error=${error} />
-    ${list.length ? html`<p class="muted">Until you choose, money out counts as spending and money in as income.</p>` : html`<${Note} tone="good" title="All sorted">New lines from shops you’ve sorted are done for you.</${Note}>`}
+    ${list.length + pairs.length ? html`<p class="muted">Until you choose, money out counts as spending and money in as income.</p>` : html`<${Note} tone="good" title="All sorted">New lines from shops you’ve sorted are done for you.</${Note}>`}
+    ${pairs.slice(0, 20).map(p => html`<${Card} key=${`${p.out.id}>${p.in.id}`} class="rows"><h2 class="row-title">Possible transfer</h2>${[p.out, p.in].map(t => html`<div class="row" key=${t.id}><span class="row-text"><b>${t.text}</b><small>${short(t.date)}, ${d.accounts.find(a => a.id === t.accountId)?.name ?? 'removed account'}</small></span><span class="value">${signed(t.amount)}</span></div>`)}
+      <p class="muted">Is this your own money moving between accounts?</p><div class="pair answers"><${Button} onClick=${() => answer(p, true)}>Yes, a transfer</${Button}><${Button} onClick=${() => answer(p, false)}>No, count both</${Button}></div></${Card}>`)}
     ${list.slice(0, 20).map(g => { const t = g[0], out = t.amount < 0, total = g.reduce((n, x) => n + x.amount, 0); return html`<${Card} key=${sameKey(t)}><div class="between"><h2>${t.text}</h2><b>${signed(total)}</b></div><p class="muted">${g.length > 1 ? `${g.length} lines, the latest on ${short(t.date)}` : short(t.date)}</p>
       <div class="chips" role="group" aria-label=${`What was ${shop(t.text)}?`}>${out ? shownCats(d.categories).map(c => html`<button type="button" key=${c.id} onClick=${() => set(g, { kind: 'spend', categoryId: c.id }, c.name)}>${c.name}</button>`) : html`<button type="button" onClick=${() => set(g, { kind: 'income' }, 'income')}>Income</button>`}<button type="button" onClick=${() => set(g, { kind: 'transfer' }, 'a transfer')}>My own transfer</button><button type="button" onClick=${() => setOpen(t)}>${out ? 'More' : 'Refund or more'}</button></div></${Card}>`; })}
     ${list.length > 20 && html`<p class="muted">${plural(list.length - 20, 'more')} after these.</p>`}
@@ -42,7 +47,7 @@ export function Words({ d }) {
   const hit = toSort(d.txs).filter(t => isOwn(t.text, d.words)), mark = useAction(() => sortLike(d.txs, hit.map(t => t.id), { kind: 'transfer', categoryId: null }));
   return html`<p class="muted">Words on a bank line that mean it’s you: your own name as the bank writes it, or your investment account. New lines with one of these become transfers, never spending or income.</p>
     ${hit.length > 0 && html`<${Note} title=${`${plural(hit.length, 'bank line')} already here with these words`} actions=${html`<${Button} kind="small main" busy=${mark.busy} onClick=${mark.run}>Mark as transfers</${Button}>`}>They haven’t been sorted yet.</${Note}>`}<${ErrorNote} error=${mark.error} />
-    <${ListEditor} id=${WORDS} start=${[]} label="Word or name" hint="At least 3 letters. Small and capital letters are the same." empty="None yet. Transfers between two banks you import are found without this." />`;
+    <${ListEditor} id=${WORDS} start=${[]} label="Word or name" hint="At least 3 letters. Small and capital letters are the same." empty="None yet. Without one, a transfer between two banks still counts until you confirm it in Sort." />`;
 }
 
 // ---- the Sunday review: the week's spending, and one thing to change ----
