@@ -1,10 +1,12 @@
 import { addDays, daysBetween } from '../core/dates.js';
 
+// The real moment a clock time happens on a date.
+export const at = (date, hhmm) => { const [y, m, d] = date.split('-').map(Number), [h, min] = hhmm.split(':').map(Number); return new Date(y, m - 1, d, h, min); };
+
 // Real start and end moments for a day's blocks. A block that starts before 03:00
 // is late that night, and one that ends at or before its start runs past midnight.
 // Using real moments keeps countdowns right when the clocks change.
 export function timeline(blocks, day) {
-  const at = (date, hhmm) => { const [y, m, d] = date.split('-').map(Number), [h, min] = hhmm.split(':').map(Number); return new Date(y, m - 1, d, h, min); };
   return blocks.map(b => {
     const from = b.start < '03:00' ? addDays(day, 1) : day;
     return { ...b, from: at(from, b.start), to: at(b.end <= b.start ? addDays(from, 1) : from, b.end) };

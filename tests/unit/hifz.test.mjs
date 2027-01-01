@@ -52,7 +52,16 @@ test('a normal day: 1 new page, the last 7, and up to 5 older ones, weakest firs
   for (const d of [-3, -2]) reviews.push(res(addDays(MON, d), 20, 0));
   const p = plan(world(pages(30), reviews), MON);
   assert.deepEqual([p.type, part(p, 'New'), part(p, 'Last 7'), part(p, 'Older'), p.waiting], ['new', [21], [14, 15, 16, 17, 18, 19, 20], [3, 2, 4, 1, 6], 7]); // page 5 isn't due
-  assert.deepEqual(p.needs, [pageId(1, 21)]); assert.ok(!planDone(p, new Map([[pageId(1, 20), 1]]))); assert.ok(planDone(p, new Map([[pageId(1, 21), 1]])));
+  const logged = (...n) => new Map(n.map(x => [pageId(1, x), 1])), week = [14, 15, 16, 17, 18, 19, 20];
+  assert.deepEqual(p.needs, [21, ...week].map(n => pageId(1, n))); // the streak needs the new page and the last 7
+  assert.ok(!planDone(p, logged(21)), 'the new page alone'); assert.ok(!planDone(p, logged(...week)), 'the last 7 alone');
+  assert.ok(!planDone(p, logged(21, ...week.slice(1))), 'one of the 7 missing'); assert.ok(!planDone(p, logged(21, 3, 2, 4, 1, 6)), 'older pages don’t stand in for the last 7');
+  assert.ok(planDone(p, logged(21, ...week)), 'older pages are optional');
+});
+
+test('the first days: the streak needs the new page and however many are learnt so far', () => {
+  const d = world(pages(10)), needs = []; for (let i = 0; i < 10; i++) { const p = plan(d, addDays(MON, i)); needs.push(p.type === 'new' ? p.needs.length : p.why); live(d, addDays(MON, i), 1, () => 0); }
+  assert.deepEqual(needs, [1, 2, 3, 4, 5, 6, 'sunday', 7, 8, 8]);
 });
 
 test('no new page after 3+ mistakes on the last one, until it’s 2 or fewer', () => {

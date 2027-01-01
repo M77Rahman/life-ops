@@ -4,10 +4,10 @@
 |---|---|
 | 1 Foundation | Live, phone check passed |
 | 2 Today, Plan, Journal | Live, phone check passed |
-| 3 Salah, Quran, prayer times | Live. Phone check result not given yet |
-| 4 Hifz, dhikr, Ramadan, Umrah | Built and tested. Waiting for the phone check |
-| 5 Habits, urge button, Routine | Next |
-| 6 Body | |
+| 3 Salah, Quran, prayer times | Live, phone check passed |
+| 4 Hifz, dhikr, Ramadan, Umrah | Live, phone check passed |
+| 5 Habits, urge button, Routine | Built and tested. Waiting for the phone check |
+| 6 Body | Next |
 | 7 Mind | |
 | 8 Money, CSV import | |
 | 9 Life | |
@@ -27,15 +27,20 @@
 - Tap counters count every real tap (no double-tap filter). After-salah sets are kept per prayer.
 - Left to spend = budgets - spending - unpaid bills. A bill linked to its transaction is paid, so it's never subtracted twice.
 - Ticking a missed witr marks it made up. Unticking puts it back to missed. No tick removes a miss.
-- Hifz: the new page alone counts for the day; on a revision day (Sunday, after a poor last page, after 2+ days off, in Umrah) the whole list does. Strong moves up 3, 7, 14, 30 only when the page was due. Okay and weak start the steps again. A missed day is one with nothing recited. A page known before the app ranks between okay and strong until it's recited.
+- Hifz: a new-page day counts when the new page and the last 7 are recited; older pages are optional. On a revision day (Sunday, after a poor last page, after 2+ days off, in Umrah) the whole list counts. Strong moves up 3, 7, 14, 30 only when the page was due. Okay and weak start the steps again. A missed day is one with nothing recited. A page known before the app ranks between okay and strong until it's recited.
 - Page numbers are only ever typed by the user. Pages with results can't be removed by shortening a para.
 - Dhikr scores one point per finished set; the two any-time counters are a point each.
 - A make-up fast points at the missed day it covers, so what's owed is worked out.
 - Ramadan: taraweeh starts the night before the first fast. Khatm pages are the ones logged under Quran.
 - Umrah: light revision is the 5 weakest pages. The 40 days start the day after returning. Prayer times stay London's (`prayer.js` has no Makkah times), and the Umrah page says so.
 - Gym: squat goes up 2.5 kg; reps left is ignored on sets taken to failure; each session has a 40-minute version; snack tick reads "no unplanned snacks".
-- Wake-up: a template's "must be up by" wins over sunrise. On late Isha nights the checklist follows the real Isha time.
-
+- Wake-up: a template's "must be up by" wins over sunrise. On late Isha nights the checklist and sleep time both move later with Isha.
+- Habit runs count days done. One miss doesn't end a run; two in a row do. "Holds for 2 weeks" = 14 done days without missing twice running. Each habit that ever holds opens one more place, for good.
+- Clean days count finished days only. Only an urge that ended in "I gave in" is a slip, and best and total survive it. Quit habits count from the quit date.
+- Promises kept = ticks over the last 7 finished days, core and started new habits (`promises` in `js/logic/habits.js`, for the Sunday review).
+- Screen Time: the first 7 days from the first log are the baseline. The target drops 30 minutes at week 2, then every 2 weeks, until under 2 hours.
+- Sleep is kept under the day you wake, as real moments, so clock changes give real hours. A second tap never moves a logged time.
+- Using a template copies its blocks and wake times into the day, so editing a template never changes a planned day.
 - A downloaded backup counts only after you confirm the file is there. A finished share sheet counts at once.
 - Top 3 = pinned, then priority. Finished ones stay in place for the day.
 - Weekly targets run Monday to Sunday. Each week keeps the goal it had.
@@ -48,7 +53,8 @@
 - Arabic texts: `js/logic/texts.js`, cut by script from published copies (Quran: Madinah mushaf text; hadith: two copies of the sunnah.com text compared, vowels included). Abu Dawud 1905 is used for the Safa dhikr because one copy of Muslim 1218 has a wrong vowel.
 - Source links: ayat matched quran.com letter for letter. sunnah.com blocks automated visits, so its pages were confirmed by web search (title, number and wording). Muslim pages need their letter (596a, 35b).
 - Stage 6: in Ramadan the gym plan changes; use `current(seasons, 'ramadan', day)` in `js/logic/dhikr.js`.
-- Stage 5: urge button on Today, full habits, and a page to manage templates (Today can already save and replace them).
+- The Help page's iPhone Shortcuts steps couldn't be tried here. Correct them if the phone check finds different wording.
+- The `habitChanges` and `boredomMenu` stores are unused: runs are worked out from ticks, and the menu is a setting.
 - Other sections add to the journal through `notes` records `{ date, section, text }`. The journal page shows and searches them.
 - Stage 8 needs the header row only of each bank's CSV from the user.
 - WebKit findings, both handled in `js/core/db.js`: anything left unfinished by a closing page can block the next page's storage (so `leave()` cancels it), and a rolled-back index can't be added again.

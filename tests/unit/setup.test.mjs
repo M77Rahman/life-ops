@@ -49,14 +49,14 @@ test('unknown fields are left out with a warning, and can’t sneak in', () => {
 });
 
 test('sw.js lists the current files', () => { execFileSync('node', [new URL('tools/build-sw.mjs', root).pathname, '--check']); });
-// Source links for religious text are the one exception. They open only when tapped.
-const SOURCES = ['https://quran.com/${n}', 'https://sunnah.com/${book}/${n}', 'https://sunnah.com/${book}:${n}'];
+// Two exceptions, which open only when tapped: sources for religious text, and Apple's guide on the Help page.
+const LINKS = { 'js/sections/habit-help.js': ['https://support.apple.com/guide/shortcuts/'], 'js/logic/texts.js': ['https://quran.com/${n}', 'https://sunnah.com/${book}/${n}', 'https://sunnah.com/${book}:${n}'] };
 test('the app has no outside addresses in it', () => {
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'js', 'css', 'index.html', 'sw.js', 'vendor/*.js'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
   assert.ok(files.length > 25);
   for (const f of files) {
     const found = (readFileSync(new URL(f, root), 'utf8').match(/https?:\/\/[^\s"'`)]+/g) ?? []).filter(u => !u.startsWith('http://www.w3.org/'));
-    assert.deepEqual(found, f === 'js/logic/texts.js' ? SOURCES : [], f);
+    assert.deepEqual(found, LINKS[f] ?? [], f);
   }
 });
 test('privacy check catches personal data and lets fake data through', () => {

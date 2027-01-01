@@ -60,7 +60,7 @@ function catchingUp(list, day) {
 
 // What to recite on a day. Worked out from the days before it, so it can't change
 // under you as you log. `needs` is what has to be logged for hifz to count that day:
-// the new page, or on a revision day, everything listed.
+// the new page and the last 7 (older pages are optional), or on a revision day, everything listed.
 export function plan(data, day, { light = false } = {}) {
   const list = history(data), now = asOf(list, addDays(day, -1)), learnt = now.filter(p => p.s || p.known);
   const byNewest = [...learnt].sort((a, b) => b.first.localeCompare(a.first) || b.at - a.at);
@@ -74,7 +74,7 @@ export function plan(data, day, { light = false } = {}) {
   if (newest?.s.mistakes >= 3) return make('last', [last7, old]);
   if (learnt.length && catchingUp(list, day)) return make('missed', [last7, old]);
   if (!next) return make('finished', [last7, old]);
-  return make(null, [['New page', [next]], last7, old], [next.id]);
+  return make(null, [['New page', [next]], last7, ['Older pages (optional), weakest first', old[1]]], [next, ...recent].map(p => p.id));
 }
 export const planDone = (p, has) => p.needs.length > 0 && p.needs.every(id => has.has(id));
 
