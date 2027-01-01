@@ -1,0 +1,121 @@
+import { html, useState, useAction, useLive, useTyping, Card, Button, InfoRow, Switch, Field, FilePick, Note, ErrorNote } from '../ui/kit.js';
+import { db, dumpIdb } from '../core/db.js';
+import { buildBackup, readBackup, restoreBackup } from '../core/backup.js';
+import { listSafetyCopies, readSafetyCopy } from '../core/safety.js';
+import { formatMoment } from '../core/dates.js';
+import { UserError, fileSize, plural } from '../core/util.js';
+import { lock } from '../core/lock.js';
+import { applyTheme } from '../ui/theme.js';
+
+const records = b => Object.values(b.stores).reduce((n, r) => n + r.length, 0);
+const contents = (r, p) => `${plural(r, 'entry', 'entries')}, ${plural(p, 'photo')}`;
+
+// true once saved or shared, false if you closed the share sheet.
+export async function saveFile(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
+}
+
+export const BackupPage = () => html`<${Make} /><${Restore} /><${Copies} />`;
+
+function Make() {
+  const last = useLive(async () => (await db.get('meta', 'lastBackup'))?.at ?? null, ['meta']);
+  const [secure, setSecure] = useState(true), [a, setA] = useState(''), [b, setB] = useState(''), [made, setMade] = useState(null), [done, setDone] = useState(false);
+  useTyping(a || b);
+  const make = useAction(async () => {
+    if (secure && a.length < 8) throw new UserError('Use at least 8 characters.');
+    if (secure && a !== b) throw new UserError('The two passwords don’t match.');
+    setDone(false);
+    setMade(await buildBackup({ password: secure ? a : '' }));
+    setA(''); setB('');
+  });
+  const save = useAction(async () => {
+    if (!await saveFile(made.blob, made.filename)) return;
+    await db.put('meta', { id: 'lastBackup', at: new Date().toISOString() });
+    setDone(true);
+  });
+  return html`<form onSubmit=${e => { e.preventDefault(); make.run(); }}><${Card} title="Back up">
+    <${InfoRow} title="Last backup" value=${last === undefined ? '…' : last ? formatMoment(last) : 'Never'} tone=${last === null ? 'warn' : ''} />
+    ${made ? html`
+      <${Note} tone="good" title=${done ? 'Backup saved' : 'Backup ready'}>${contents(made.records, made.photos)}, ${fileSize(made.blob.size)}<br /><small>${made.filename}</small></${Note}>
+      <${ErrorNote} error=${save.error} />
+      <${Button} kind=${done ? '' : 'main'} icon="save" busy=${save.busy} onClick=${save.run}>${done ? 'Save another copy' : 'Save to Files'}</${Button}>
+      <${Button} onClick=${() => { setMade(null); setDone(false); }}>${done ? 'Done' : 'Cancel'}</${Button}>`
+    : html`
+      <${Switch} label="Protect with a password" on=${secure} onChange=${setSecure} />
+      ${secure ? html`
+        <${Field} label="Backup password" type="password" value=${a} onInput=${e => setA(e.target.value)} hint="Save it in your password manager. Without it, this backup can’t be opened by anyone." />
+        <${Field} label="Password again" type="password" value=${b} onInput=${e => setB(e.target.value)} />`
+      : html`<p class="muted">Anyone who gets this file can read everything in it, including Money and Journal.</p>`}
+      <${ErrorNote} error=${make.error} />
+      <${Button} type="submit" kind="main" busy=${make.busy}>${make.busy ? 'Making backup…' : 'Make backup'}</${Button}>`}
+  </${Card}></form>`;
+}
+
+function Restore() {
+  const [file, setFile] = useState(null), [pass, setPass] = useState(''), [ready, setReady] = useState(null), [done, setDone] = useState(false);
+  useTyping(file && !ready);
+  const reset = () => { setFile(null); setPass(''); setReady(null); };
+  const read = useAction(async (f, password) => {
+    setDone(false);
+    const b = await readBackup(f, { password });
+    if (b.needsPassword) { setFile(f); return; }
+    setReady(b); setPass(''); setFile(null);
+  });
+  return html`<${Card} title="Restore from a file">
+    ${done && html`<${Note} tone="good" title="Restored">${done}</${Note}>`}
+    ${ready ? html`<${Confirm} backup=${ready} cancel=${reset} done=${m => { reset(); setDone(m); }} />`
+    : file ? html`<form onSubmit=${e => { e.preventDefault(); read.run(file, pass); }} class="stack">
+        <${Field} label="Backup password" type="password" value=${pass} onInput=${e => setPass(e.target.value)} />
+        <${ErrorNote} error=${read.error} />
+        <${Button} type="submit" kind="main" busy=${read.busy} disabled=${!pass}>Open backup</${Button}>
+        <${Button} onClick=${() => { read.clear(); reset(); }}>Cancel</${Button}></form>`
+    : html`<p class="muted">You’ll see what’s in the file before anything changes.</p>
+      <${ErrorNote} error=${read.error} />
+      <${FilePick} busy=${read.busy} onFile=${f => read.run(f, '')}>${read.busy ? 'Checking the file…' : 'Choose backup file'}</${FilePick}>`}
+  </${Card}>`;
+}
+
+function Confirm({ backup, cancel, done }) {
+  const now = useLive(async () => { const d = await dumpIdb(await db.ready()); return { r: records(d), p: d.photos.length }; }, null);
+  const go = useAction(async () => {
+    await restoreBackup(backup);
+    applyTheme((await db.get('settings', 'theme'))?.value ?? 'dark');
+    done(`${contents(records(backup), backup.photos.length)} from ${formatMoment(backup.createdAt)}. What was here before is in Safety copies.${lock.isSet ? '' : ' Backups don’t include your passcode, so set one in Settings.'}`);
+  });
+  return html`<div>
+    <${InfoRow} title="Backup from" value=${formatMoment(backup.createdAt)} />
+    <${InfoRow} title="In the backup" value=${contents(records(backup), backup.photos.length)} />
+    <${InfoRow} title="On this phone now" value=${now ? contents(now.r, now.p) : '…'} /></div>
+    <p>This replaces everything on this phone. A safety copy of what’s here now is saved first.</p>
+    <${ErrorNote} error=${go.error} />
+    <${Button} kind="main" busy=${go.busy} onClick=${go.run}>${go.busy ? 'Restoring…' : 'Replace everything'}</${Button}>
+    <${Button} disabled=${go.busy} onClick=${cancel}>Cancel</${Button}>`;
+}
+
+function Copies() {
+  const copies = useLive(() => listSafetyCopies(), null);
+  const [pick, setPick] = useState(null), [msg, setMsg] = useState('');
+  const open = useAction(async id => {
+    setMsg('');
+    const c = await readSafetyCopy(id);
+    if (!c) throw new UserError('That copy has been replaced by a newer one.');
+    setPick(c);
+  });
+  return html`<${Card} title="Safety copies">
+    <p class="muted">Saved on this phone before each restore and before updates that change how data is stored. The last three are kept. Deleting the app deletes them too.</p>
+    ${msg && html`<${Note} tone="good" title="Restored">${msg}</${Note}>`}
+    <${ErrorNote} error=${open.error} />
+    ${pick ? html`<${Confirm} backup=${pick} cancel=${() => setPick(null)} done=${m => { setPick(null); setMsg(m); }} />`
+    : copies?.length ? html`<div>${copies.map(c => html`<div class="row"><span class="row-text"><b>${formatMoment(c.createdAt)}</b><small>Made ${c.reason}. ${contents(c.records, c.photoCount)}</small></span>
+        <${Button} kind="small" busy=${open.busy} onClick=${() => open.run(c.id)}>Restore</${Button}></div>`)}</div>`
+    : copies && html`<p>None yet.</p>`}
+  </${Card}>`;
+}

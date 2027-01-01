@@ -1,0 +1,2 @@
+#!/bin/sh
+node tools/build-sw.mjs --check && node tools/privacy-check.mjs
