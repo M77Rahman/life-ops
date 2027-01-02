@@ -33,8 +33,9 @@ function snippet(texts, want) {
 }
 export const preview = e => words(e).find(w => w?.trim())?.trim().slice(0, 110) ?? '';
 
-// Each line of "plan for tomorrow" as a task. The id comes from the line, so doing
-// it twice adds nothing.
+// Each line of "plan for tomorrow" as a task, this many at a time. The id comes from the
+// line, so doing it twice never adds one twice.
+export const AT_ONCE = 20;
 export function planLines(text) {
-  return [...new Set((text ?? '').split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(Boolean))].slice(0, 20).map(l => l.slice(0, 200));
+  return [...new Set((text ?? '').split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(Boolean))].map(l => l.slice(0, 200));
 }

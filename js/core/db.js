@@ -84,23 +84,32 @@ export class Database {
 
   // A database save started as the page closes is often lost (WebKit lost every
   // one of 60). localStorage writes at once, so unfinished saves wait there until
-  // the database has them, or until recover() puts them in on the next start.
+  // the database has them, or until recover() puts them in on the next start. `v` is the shape they're in.
   keepUnsaved() {
     for (const save of [...this.beforeLeave]) save();
-    for (const [key, { store, record }] of this.unsaved) try { localStorage.setItem(key, JSON.stringify({ store, record })); } catch {}
+    for (const [key, { store, record }] of this.unsaved) try { localStorage.setItem(key, JSON.stringify({ v: this.version, store, record })); } catch {}
   }
   async recover() {
     const mine = `${this.name}.unsaved.`, keys = Object.keys(localStorage).filter(k => k.startsWith(mine) && !this.unsaved.has(k));
     for (const key of keys) {
-      let kept = null;
+      let kept = null, now = [];
       try { kept = JSON.parse(localStorage.getItem(key)); } catch {}
-      if (kept?.record?.id && this.idb.objectStoreNames.contains(kept.store)) await this.tx(kept.store, 'readwrite', async t => {
-        const os = t.objectStore(kept.store), old = await req(os.get(kept.record.id));
+      // Words that can't be brought up to date stay where they are. They mustn't stop the app opening.
+      if (kept?.record?.id) try { now = this.upToDate(kept); } catch (e) { console.error(e); continue; }
+      for (const [store, record] of now) await this.tx(store, 'readwrite', async t => {
+        const os = t.objectStore(store), old = await req(os.get(record.id));
         // The same moment counts as newer: quick taps can share a millisecond.
-        if (!old || (old.updatedAt ?? '') <= kept.record.updatedAt) await req(os.put(kept.record));
+        if (!old || (old.updatedAt ?? '') <= record.updatedAt) await req(os.put(record));
       });
       localStorage.removeItem(key);
     }
+  }
+
+  // Words kept by an older version, in the shape this one uses. The steps can give back more than that
+  // one record, so only what was made from it is used: it has the same moment on it.
+  upToDate({ v = 1, store, record }) {
+    const data = v < this.version ? migrateData({ [store]: [record] }, v, this.migrations) : { [store]: [record] };
+    return Object.entries(data).flatMap(([s, l]) => this.idb.objectStoreNames.contains(s) ? l.filter(r => r.updatedAt === record.updatedAt).map(r => [s, r]) : []);
   }
 
   connect() {

@@ -68,7 +68,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await new Promise(r => setTimeout(r, 1500));
     const held = () => d.run(() => window.sameTab === true && [...document.querySelectorAll('input')].some(i => i.value === '17'));
     assert.equal(await held(), true);
-    await d.tap('Update'); await d.see('Save or clear what you’re typing first.');
+    await d.tap('Update'); await d.see('Save or cancel what you’ve started first.');
     await new Promise(r => setTimeout(r, 800));
     assert.equal(await held(), true);
     // another window moving to the new version must not reload this one either
@@ -192,7 +192,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.run(() => new Promise((ok, no) => { const r = indexedDB.open('m77-life-ops', 99); r.onsuccess = () => { r.result.close(); ok(); }; r.onerror = no; r.onblocked = no; }));
     await d.goto(s.url); await d.see('Your data is safe'); await d.see('newer version');
     await d.run(() => { navigator.canShare = () => true; navigator.share = async ({ files }) => { window.shared = files[0]; }; });
-    await d.tap('Save a backup file'); await d.waitFor(() => window.shared);
+    await d.tap('Make a backup file'); await d.tap('Save to Files'); await d.waitFor(() => window.shared); await d.see('Backup saved');
     assert.match(await d.run(() => window.shared.text()), /"id":"profile.heightCm","value":150/);
     if (d.errors) d.errors = d.errors.filter(e => !/newer version/.test(e));
   });

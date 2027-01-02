@@ -5,7 +5,7 @@ import { db } from '../core/db.js';
 import { addDays, isDay, formatDay } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
 import { UserError, plural } from '../core/util.js';
-import { FIELDS, QUESTIONS, hasContent, reflectionsFor, search, preview, planLines } from '../logic/journal.js';
+import { FIELDS, QUESTIONS, hasContent, reflectionsFor, search, preview, planLines, AT_ONCE } from '../logic/journal.js';
 import { dayName } from '../logic/tasks.js';
 
 const long = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
@@ -56,17 +56,18 @@ function ToTasks({ text, day }) {
   const [done, setDone] = useState('');
   const lines = planLines(text), date = addDays(day, 1);
   const go = useAction(async () => {
-    const added = await db.tx('tasks', 'readwrite', async t => {
+    const { n, left } = await db.tx('tasks', 'readwrite', async t => {
       const os = t.objectStore('tasks'), now = new Date().toISOString();
-      let n = 0;
+      let n = 0, left = 0;
       for (const title of lines) {
         const id = `journal|${day}|${title}`;
         if (await new Promise((ok, no) => { const r = os.getKey(id); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })) continue;
+        if (n === AT_ONCE) { left++; continue; }
         os.put({ id, title, area: '', priority: 2, date, minutes: null, status: 'open', moves: 0, pinnedOn: null, createdAt: now, updatedAt: now }); n++;
       }
-      return n;
+      return { n, left };
     });
-    setDone(added ? `${plural(added, 'task')} added to ${formatDay(date, { weekday: 'long' })}.` : 'Those are already in your tasks.');
+    setDone(n ? `${plural(n, 'task')} added to ${formatDay(date, { weekday: 'long' })}.${left ? ` ${left === 1 ? '1 line is' : `${left} lines are`} left. Tap again to add ${left === 1 ? 'it' : 'them'}.` : ''}` : 'Those are already in your tasks.');
   });
   if (!lines.length) return null;
   return html`<${Button} busy=${go.busy} onClick=${go.run}>Add ${lines.length === 1 ? 'this' : 'each line'} to ${formatDay(date, { weekday: 'long' })}’s tasks</${Button}>

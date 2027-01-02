@@ -24,36 +24,41 @@ export async function saveFile(blob, filename) {
   return 'downloaded';
 }
 
-export const BackupPage = () => html`<${Make} /><${Restore} /><${Copies} />`;
-
-function Make() {
-  const last = useLive(async () => (await db.get('meta', 'lastBackup'))?.at ?? null, ['meta']);
-  const [secure, setSecure] = useState(true), [a, setA] = useState(''), [b, setB] = useState(''), [made, setMade] = useState(null), [done, setDone] = useState(false), [ask, setAsk] = useState(false);
-  useTyping(a || b);
-  const make = useAction(async () => {
-    if (secure && a.length < 8) throw new UserError('Use at least 8 characters.');
-    if (secure && a !== b) throw new UserError('The two passwords don’t match.');
-    setDone(false);
-    setMade(await buildBackup({ password: secure ? a : '' }));
-    setA(''); setB('');
-  });
+// A backup that's been made: saving it, and checking it's really there. An update waits until it's saved.
+export function Made({ made, saved, close }) {
+  const [done, setDone] = useState(false), [ask, setAsk] = useState(false);
+  useTyping(!done);
+  const record = async () => { await saved?.(); setAsk(false); setDone(true); };
   const save = useAction(async () => {
     const how = await saveFile(made.blob, made.filename);
     if (how === 'shared') await record();
     setAsk(how === 'downloaded');
   });
-  const record = async () => { await db.put('meta', { id: 'lastBackup', at: new Date().toISOString() }); setAsk(false); setDone(true); };
   const confirm = useAction(record);
+  return html`<${Note} tone="good" title=${done ? 'Backup saved' : 'Backup ready'}>${contents(made.records, made.photos)}, ${fileSize(made.blob.size)}<br /><small>${made.filename}</small></${Note}>
+    <${ErrorNote} error=${save.error ?? confirm.error} />
+    ${ask && html`<${Note} tone="warn" title="Is the file there?" actions=${html`
+      <${Button} kind="small main" busy=${confirm.busy} onClick=${confirm.run}>Yes, it’s there</${Button}>
+      <${Button} kind="small" onClick=${() => setAsk(false)}>No</${Button}>`}>Open the Files app and look in Downloads for the name above. It only counts as a backup once you’ve seen it.</${Note}>`}
+    <${Button} kind=${done || ask ? '' : 'main'} icon="save" busy=${save.busy} onClick=${save.run}>${done ? 'Save another copy' : ask ? 'Try saving again' : 'Save to Files'}</${Button}>
+    <${Button} onClick=${close}>${done ? 'Done' : 'Cancel'}</${Button}>`;
+}
+
+export const BackupPage = () => html`<${Make} /><${Restore} /><${Copies} />`;
+
+function Make() {
+  const last = useLive(async () => (await db.get('meta', 'lastBackup'))?.at ?? null, ['meta']);
+  const [secure, setSecure] = useState(true), [a, setA] = useState(''), [b, setB] = useState(''), [made, setMade] = useState(null);
+  useTyping(a || b);
+  const make = useAction(async () => {
+    if (secure && a.length < 8) throw new UserError('Use at least 8 characters.');
+    if (secure && a !== b) throw new UserError('The two passwords don’t match.');
+    setMade(await buildBackup({ password: secure ? a : '' }));
+    setA(''); setB('');
+  });
   return html`<form onSubmit=${e => { e.preventDefault(); make.run(); }}><${Card} title="Back up">
     <${InfoRow} title="Last backup" value=${last === undefined ? '…' : last ? formatMoment(last) : 'Never'} tone=${last === null ? 'warn' : ''} />
-    ${made ? html`
-      <${Note} tone="good" title=${done ? 'Backup saved' : 'Backup ready'}>${contents(made.records, made.photos)}, ${fileSize(made.blob.size)}<br /><small>${made.filename}</small></${Note}>
-      <${ErrorNote} error=${save.error ?? confirm.error} />
-      ${ask && html`<${Note} tone="warn" title="Is the file there?" actions=${html`
-        <${Button} kind="small main" busy=${confirm.busy} onClick=${confirm.run}>Yes, it’s there</${Button}>
-        <${Button} kind="small" onClick=${() => setAsk(false)}>No</${Button}>`}>Open the Files app and look in Downloads for the name above. It only counts as a backup once you’ve seen it.</${Note}>`}
-      <${Button} kind=${done || ask ? '' : 'main'} icon="save" busy=${save.busy} onClick=${save.run}>${done ? 'Save another copy' : ask ? 'Try saving again' : 'Save to Files'}</${Button}>
-      <${Button} onClick=${() => { setMade(null); setDone(false); setAsk(false); }}>${done ? 'Done' : 'Cancel'}</${Button}>`
+    ${made ? html`<${Made} made=${made} saved=${() => db.put('meta', { id: 'lastBackup', at: new Date().toISOString() })} close=${() => setMade(null)} />`
     : html`
       <${Switch} label="Protect with a password" on=${secure} onChange=${setSecure} />
       ${secure ? html`

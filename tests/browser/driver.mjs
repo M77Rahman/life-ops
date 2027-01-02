@@ -84,6 +84,9 @@ class WebKit extends Driver {
   async start() {
     const clean = { ...process.env, TZ: 'Europe/London', WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1', LIBGL_ALWAYS_SOFTWARE: '1' };
     for (const k of Object.keys(clean)) if (/_proxy$/i.test(k)) delete clean[k];
+    // With a desktop session to talk to, as on GitHub's machines, WebKit waits 25 seconds at each start for a
+    // service that never answers.
+    clean.DBUS_SESSION_BUS_ADDRESS = 'disabled:'; delete clean.XDG_RUNTIME_DIR;
     const port = await freePort();
     this.x = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '900x1100x24'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
     const display = await new Promise((ok, no) => { this.x.stdio[3].once('data', d => ok(String(d).trim())); this.x.once('exit', no); });

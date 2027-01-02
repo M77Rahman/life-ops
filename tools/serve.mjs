@@ -23,6 +23,7 @@ export function serve({ port = 0, overrides = new Map() } = {}) {
   return new Promise(ok => server.listen(port, 'localhost', () => ok(Object.assign(me, {
     url: `http://localhost:${server.address().port}/life-ops/`, port: server.address().port,
     stop: () => new Promise(d => { server.close(d); server.closeAllConnections(); }),
+    again: () => new Promise(d => server.listen(me.port, 'localhost', d)),
   }))));
 }
 if (import.meta.url === `file://${process.argv[1]}`) console.log((await serve({ port: 8080 })).url);

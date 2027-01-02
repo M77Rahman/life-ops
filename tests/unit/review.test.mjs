@@ -99,11 +99,11 @@ test('averages use the days you logged: weight, Screen Time and sleep', () => {
   const z = { sleep: [night(on(-1), `${on(-2)}T20:00`, '05:00'), night(on(0), `${on(-1)}T23:30`, '07:00'), night(on(1), `${on(1)}T00:30`, '07:30'), night(on(2), `${on(1)}T23:00`, null), night(on(6), null, '08:00'), night(on(7), `${on(6)}T20:00`, '05:00')] };
   assert.deepEqual([at(z, 'bed', MON, AFTER).text, at(z, 'up', MON, AFTER).text, at(z, 'sleep', MON, AFTER).text], ['23:40', '07:30', '7 hr 15 min']); assert.deepEqual([at(z, 'bed', MON, AFTER).detail[0], at(z, 'sleep', MON, AFTER).detail[0]], ['on average, from 3 nights', 'a night, from 2 nights']); // half-logged nights count for what they have
 });
-test('clean days and urges: a slip counts the day it happens, and habits you’ve stopped are left out', () => {
+test('clean days and urges: a slip counts the day it happens, and a habit you’ve stopped is left out from then on', () => {
   const h = HABITS(on(2)).slice(2), raw = { habits: h, urges: [urge(on(4), 'gave'), urge(on(4), 'gave', { time: '21:00' }), urge(on(5), 'passed'), urge(on(6), 'swapped'), urge(on(6), null), urge(on(7), 'gave')] };
   assert.deepEqual(short(at(raw, 'clean', MON, AFTER)), [80, '4 of 5', []]); assert.equal(at(raw, 'clean', MON, SUN).text, '3 of 4'); assert.equal(at(raw, 'urges', MON, AFTER).text, '2 of 4');
   assert.equal(at({ ...raw, urges: [urge(SUN, 'gave')] }, 'clean', MON, SUN).text, '4 of 5'); assert.equal(at({ ...raw, urges: [urge(SUN, 'gave')] }, 'clean', MON, AFTER).text, '4 of 5'); // the same on the day and after it
-  assert.equal(at({ habits: [{ ...h[0], archived: true }] }, 'clean', MON, AFTER).text, null); assert.equal(at({ habits: [{ ...h[0], kind: 'quit', quitDate: on(9) }] }, 'clean', MON, AFTER).text, null);
+  assert.equal(at({ habits: [{ ...h[0], archived: true, off: [{ from: on(0), to: null }] }] }, 'clean', MON, AFTER).text, null); assert.equal(at({ habits: [{ ...h[0], kind: 'quit', quitDate: on(9) }] }, 'clean', MON, AFTER).text, null);
   assert.deepEqual(at({ habits: [h[0], { ...h[0], id: 'q', name: 'Fake quit', kind: 'quit', quitDate: on(6) }] }, 'clean', MON, AFTER).detail, ['Fake bad habit 5 of 5', 'Fake quit 1 of 1']);
 });
 test('promises kept: the same sum as Habits, but a week with nothing ticked is no data, not nought', () => {

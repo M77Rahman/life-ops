@@ -15,7 +15,7 @@ import { Mind, isPrivate as mindPrivate } from './sections/mind.js';
 import { Money } from './sections/money.js';
 import { Life } from './sections/life.js';
 import { Review } from './sections/review.js';
-import { saveFile } from './sections/backup.js';
+import { Made } from './sections/backup.js';
 import { db, openExisting } from './core/db.js';
 import { DB_NAME } from './core/schema.js';
 import { makeSafetyCopy } from './core/safety.js';
@@ -60,7 +60,7 @@ function UpdateBar() {
   useStore(updates);
   const [wait, setWait] = useState(false);
   if (!updates.ready) return null;
-  return html`<div class="update" role="status"><span>${wait ? 'Save or clear what you’re typing first.' : 'Update ready'}</span>
+  return html`<div class="update" role="status"><span>${wait ? 'Save or cancel what you’ve started first.' : 'Update ready'}</span>
     <${Button} kind="small main" onClick=${() => setWait(!updates.apply())}>Update</${Button}></div>`;
 }
 
@@ -89,26 +89,26 @@ function App() {
 // Shown when the database can't be opened. Nothing has been changed at this point.
 // The backup holds everything, so with a passcode set it's asked for here too.
 function Trouble({ error, retry }) {
-  const [ask, setAsk] = useState(null), [text, setText] = useState(''), forgot = ask === 'recovery';
+  const [ask, setAsk] = useState(null), [text, setText] = useState(''), [made, setMade] = useState(null), forgot = ask === 'recovery';
   const rescue = useAction(async () => {
     const idb = await openExisting(DB_NAME);
     try {
       const own = new Lock(onPhone(idb)); await own.load();
       if (own.isSet) { if (!text) { setAsk(ask ?? 'passcode'); return; } try { await own.check(text, ask); } finally { setText(''); } }
-      const b = await buildBackup({ idb }); await saveFile(b.blob, b.filename);
+      setMade(await buildBackup({ idb }));
     } finally { idb?.close(); }
   });
   const newer = error.code === 'newer-data', slow = error.code === 'slow';
   return html`<div class="strip"></div><main class="page"><h1>Your data is safe, but I can’t open it</h1>
     <${Card}><p>${newer ? 'It was saved by a newer version of this app. Connect to the internet, close the app fully and open it again.'
       : slow ? 'The phone’s storage isn’t responding. Close the app fully, then open it again. If that doesn’t help, restart the phone.'
-      : 'I stopped before changing anything. Save a backup file, then try again. If the phone is low on space, free some first.'}</p>
+      : 'I stopped before changing anything. Make a backup file, then try again. If the phone is low on space, free some first.'}</p>
       <p class="muted">Details: ${error.message || String(error)}</p>
       <${Button} kind=${ask ? '' : 'main'} onClick=${retry}>Try again</${Button}>
-      <form class="stack" onSubmit=${e => { e.preventDefault(); rescue.run(); }}>${ask && html`<p class="muted">Enter your ${forgot ? 'recovery code' : 'passcode'} to save a backup. It holds everything in the app.</p>
+      ${made ? html`<${Made} made=${made} close=${() => setMade(null)} />` : html`<form class="stack" onSubmit=${e => { e.preventDefault(); rescue.run(); }}>${ask && html`<p class="muted">Enter your ${forgot ? 'recovery code' : 'passcode'} to make a backup. It holds everything in the app.</p>
         ${forgot ? html`<${Field} label="Recovery code" value=${text} onInput=${e => setText(e.target.value)} autocapitalize="characters" autocorrect="off" spellcheck=${false} />` : html`<${PassField} label="Passcode" value=${text} onValue=${setText} />`}`}
-        <${ErrorNote} error=${rescue.error} /><${Button} type="submit" kind=${ask ? 'main' : ''} icon="save" busy=${rescue.busy}>Save a backup file</${Button}>
-        ${ask && html`<${Button} onClick=${() => { setText(''); setAsk(forgot ? 'passcode' : 'recovery'); }}>${forgot ? 'Use my passcode' : 'I forgot my passcode'}</${Button}>`}</form></${Card}></main>`;
+        <${ErrorNote} error=${rescue.error} /><${Button} type="submit" kind=${ask ? 'main' : ''} icon="save" busy=${rescue.busy}>Make a backup file</${Button}>
+        ${ask && html`<${Button} onClick=${() => { setText(''); setAsk(forgot ? 'passcode' : 'recovery'); }}>${forgot ? 'Use my passcode' : 'I forgot my passcode'}</${Button}>`}</form>`}</${Card}></main>`;
 }
 
 async function start() {

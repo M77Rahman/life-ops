@@ -6,7 +6,7 @@ import { lock } from '../core/lock.js';
 import { addDays, isDay, mondayOf, formatDay } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
 import { UserError, uid, plural } from '../core/util.js';
-import { KIND, HOLD, BORED, isDaily, lawsFor, tickItem, doneDays, spans, wasOn, going, waiting, turnOn, turnOff, run, slots, justHeld, promises, clean, cleanFrom } from '../logic/habits.js';
+import { KIND, HOLD, BORED, isDaily, lawsFor, tickItem, doneDays, spans, wasOn, going, waiting, turnOn, turnOff, run, slots, justHeld, promises, clean, cleanFrom, daysOff, stopBad, startBad } from '../logic/habits.js';
 import { UrgeButton, Urge, Urges, UrgeRow, UrgeSheet } from './urge.js';
 import { ScreenTime } from './screen-time.js';
 import { IdeaList } from './ideas.js';
@@ -94,8 +94,8 @@ export function HabitsCard({ day, today }) {
 // ---- one habit ----
 function One({ h, data, today }) {
   const [edit, setEdit] = useState(false), done = data.done.get(h.id), daily = isDaily(h), on = going(h), room = slots(data.habits, data.done, today);
-  const start = useAction(() => startHabit(h.id, data.done, today)), stop = useAction(() => write(h.id, data.done, today, x => x && (daily ? turnOff(x, done, today) : { ...x, archived: true })));
-  const back = useAction(() => daily ? startHabit(h.id, data.done, today) : write(h.id, data.done, today, x => x && { ...x, archived: false }));
+  const start = useAction(() => startHabit(h.id, data.done, today)), stop = useAction(() => write(h.id, data.done, today, x => x && (daily ? turnOff(x, done, today) : stopBad(x, today))));
+  const back = useAction(() => daily ? startHabit(h.id, data.done, today) : write(h.id, data.done, today, x => x && startBad(x, today)));
   const laws = lawsFor(h).filter(([k]) => h[k]);
   return html`<p class="muted">${h.kind === 'quit' ? 'Quit' : KIND[h.kind]} habit${h.archived ? ', stopped' : waiting(h) ? ', waiting to start' : ''}</p>
     ${daily ? !waiting(h) && html`<${Record} h=${h} done=${done} today=${today} />` : html`<${Clean} h=${h} data=${data} today=${today} />`}
@@ -144,7 +144,7 @@ export function HabitSheet({ habit, data, today, onClose }) {
     const dates = { quitDate: f.kind === 'quit' ? f.quitDate : undefined, cleanFrom: f.kind === 'bad' ? f.cleanFrom : undefined };
     await write(f.id, data.done, day, (old, all) => {
       const next = { ...old, name, kind: f.kind, ...text, ...dates };
-      if (old) return isDaily(next) && old.kind === 'core' ? { ...next, periods: spans(old, data.done.get(f.id)) } : next;
+      if (old) return isDaily(next) && old.kind === 'core' ? { ...next, periods: spans(old, data.done.get(f.id)) } : old.archived && !isDaily(next) ? { ...next, off: daysOff(old) } : next;
       return f.kind === 'core' || f.kind === 'good' && slots(all, data.done, day).free ? turnOn(next, undefined, day) : next;
     });
     await close();

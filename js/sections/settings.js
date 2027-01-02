@@ -2,6 +2,7 @@ import { html, useState, useEffect, useAction, useDraft, useLive, Page, Card, Bu
 import { Locked, LockSettings } from '../ui/locked.js';
 import { BackupPage } from './backup.js';
 import { SetupPage } from './setup-file.js';
+import { Reminders } from './reminders.js';
 import { db, req } from '../core/db.js';
 import { SECTIONS as DATA } from '../core/schema.js';
 import { checkStorage } from '../core/storage.js';
@@ -19,12 +20,14 @@ export function Settings({ page }) {
   if (page === 'lock') return html`<${Page} title="Passcode" back=${back}><${LockSettings} /></${Page}>`;
   if (page === 'backup') return html`<${Page} title="Backup and restore" back=${back}><${Locked} what="your backups" suggest=${false}><${BackupPage} /></${Locked}></${Page}>`;
   if (page === 'setup') return html`<${Page} title="Setup file" back=${back}><${SetupPage} /></${Page}>`;
+  if (page === 'reminders') return html`<${Page} title="iPhone reminders" back=${back}><${Reminders} /></${Page}>`;
   if (page === 'storage') return html`<${Page} title="Storage and updates" back=${back}><${Storage} /></${Page}>`;
   return html`<${Page} title="Settings" back=${{ to: 'more', label: 'More' }}>
     <${Card} class="rows">
       <${LinkRow} to="settings/backup" icon="save" title="Backup and restore" />
       <${LinkRow} to="settings/setup" icon="file" title="Setup file" detail="Import your private dates, targets, habits, templates and gym plan" />
       <${LinkRow} to="settings/lock" icon="lock" title="Passcode" detail="Locks Money, Journal and what’s private" />
+      <${LinkRow} to="settings/reminders" icon="routine" title="iPhone reminders" detail="What to set, because this app can’t notify you" />
     </${Card}>
     <${Card} class="rows">
       <${LinkRow} to="settings/about" icon="person" title="About you" />

@@ -54,7 +54,7 @@ function BlockEditor({ day, today, saved, templates }) {
   if (!f) return null;
   const use = t => { draft.set(fromTemplate(t)); setSwap(null); };
   return html`<p class="muted">${dayName(day, today)}${f.templateName ? `, from ${f.templateName}` : ''}</p>
-    ${draft.restored && html`<${Note}>Picked up where you left off. These changes aren’t saved yet.</${Note}>`}
+    ${draft.restored && draft.dirty && html`<${Note} actions=${html`<${Button} kind="small" onClick=${() => { setSwap(null); draft.clear(); }}>Discard changes</${Button}>`}>Picked up where you left off. These changes aren’t saved yet.</${Note}>`}
     ${templates.length > 0 && html`<${Card} title="Start from a template"><div class="chips">${templates.map(t => html`<button type="button" key=${t.id} aria-pressed=${t.id === f.templateId ? 'true' : 'false'} onClick=${() => f.blocks.length ? setSwap(t) : use(t)}>${t.name}</button>`)}</div>
       ${swap && html`<${Note} tone="warn" title=${`Use ${swap.name}?`} actions=${html`<${Button} kind="small main" onClick=${() => use(swap)}>Replace blocks</${Button}><${Button} kind="small" onClick=${() => setSwap(null)}>Keep these</${Button}>`}>This replaces the ${f.blocks.length} below.</${Note}>`}</${Card}>`}
     <form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>

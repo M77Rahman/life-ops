@@ -42,9 +42,10 @@ export const londonDay = now => date.format(now);
 // False when the phone is set to another time zone.
 export const onLondonTime = (now = new Date()) => showTime(now) === localTime(now) && londonDay(now) === localDay(now);
 
-// The next of the five prayers, from any moment.
+// The next of the five prayers, from any moment. It looks from the day before, because in summer, with
+// some methods, Isha starts after midnight.
 export function nextPrayer(now, settings) {
-  for (let day = londonDay(now); ; day = addDays(day, 1)) {
+  for (let day = addDays(londonDay(now), -1); ; day = addDays(day, 1)) {
     const t = timesFor(day, settings), hit = TIMES.find(([k]) => k !== 'sunrise' && t[k] > now);
     if (hit) return { id: hit[0], name: hit[1], at: t[hit[0]] };
   }

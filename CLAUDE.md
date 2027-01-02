@@ -4,7 +4,7 @@ Personal life PWA for iPhone, served by GitHub Pages at `/life-ops/`. `SPEC.md` 
 
 ## Commands
 - Setup once per clone: `git config core.hooksPath tools/hooks`, and for WebKit tests `apt-get update && apt-get install -y webkit2gtk-driver xvfb`
-- Test: `npm test` (`test:unit`, `test:browser` to run part). Both Chromium and WebKit must pass.
+- Test: `npm test` (`test:unit`, `test:browser` to run part, `ONLY='words'` to run matching screen tests, in files that use `both`). Both Chromium and WebKit must pass. GitHub runs it all on every pull request.
 - After changing any app file: `npm run build` (rewrites `sw.js`)
 - Run it: `npm run serve`
 

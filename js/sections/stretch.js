@@ -3,6 +3,7 @@ import { useNow } from '../ui/day.js';
 import { db } from '../core/db.js';
 import { lifeDay } from '../core/prayer.js';
 import { plural } from '../core/util.js';
+import { formatMoment } from '../core/dates.js';
 import { clock } from '../logic/habits.js';
 import { STRETCH, STRETCHES, STRETCH_ITEM, OLD_STRETCH, stretchDays, stretchGone, stretchAt, streak } from '../logic/body.js';
 import { useAwake } from './gym.js';
@@ -15,7 +16,8 @@ export const setStretch = (day, on) => db.tx('ticks', 'readwrite', async t => {
 // 'night' (before sleep, in the night checklist) or 'morning' (on Today).
 export const useStretch = today => useLive(async () => {
   const [ticks, when, run] = await Promise.all([db.all('ticks'), db.get('settings', 'stretchTime'), db.get('meta', 'stretch')]);
-  return { ...streak(stretchDays(ticks), today), when: when?.value ?? 'night', run: run ?? null };
+  const days = stretchDays(ticks);
+  return { ...streak(days, today), when: when?.value ?? 'night', run: run ? { ...run, ticked: days.has(run.day) } : null };
 }, ['ticks', 'settings', 'meta'], [today]);
 const words = x => x.current ? `${plural(x.current, 'day')} in a row${x.best > x.current ? `, best ${x.best}` : ''}` : x.best ? `Best ${plural(x.best, 'day')}. Start again today` : 'A few minutes a day adds up';
 
@@ -41,12 +43,17 @@ export function Stretch({ today }) {
     <${Card} class="rows"><h2 class="row-title">The seven</h2>${STRETCHES.map(s => html`<div class="row" key=${s.name}><span class="row-text">${s.name}</span><span class="value">${s.sides === 2 ? 'Both sides' : ''}</span></div>`)}</${Card}>`;
 }
 
-// Counts from when you started, so putting the phone away doesn't stop it.
+// Counts from when you started, so putting the phone away doesn't stop it. It ticks itself when the time
+// is up. Come back later than this and it asks, because you may have stopped halfway.
+const LATE = 5 * 60000;
 function Running({ run }) {
-  const now = useNow(250), at = stretchAt(stretchGone(run, now)), [done, setDone] = useState(false), stop = useAction(() => db.delete('meta', 'stretch'));
+  const now = useNow(250), gone = stretchGone(run, now), at = stretchAt(gone), [done, setDone] = useState(null), stop = useAction(() => db.delete('meta', 'stretch'));
   const pause = useAction(() => db.update('meta', 'stretch', r => r && (r.startedAt ? { ...r, gone: stretchGone(r, new Date()), startedAt: null } : { ...r, startedAt: new Date().toISOString() })));
   useAwake(!!run.startedAt && !at.done);
-  useEffect(() => { if (at.done && !done) { setDone(true); setStretch(run.day, true).catch(console.error); } }, [at.done]);
+  const yes = useAction(async () => { await setStretch(run.day, true); await db.delete('meta', 'stretch'); });
+  useEffect(() => { if (!at.done || done) return; if (!run.ticked && gone - STRETCH > LATE) { setDone('ask'); return; } setDone('ticked'); if (!run.ticked) setStretch(run.day, true).catch(console.error); }, [at.done]);
+  if (at.done && !done) return null;
+  if (done === 'ask') return html`<${Note} tone="warn" title="Did you finish it?" actions=${html`<${Button} kind="small main" busy=${yes.busy} onClick=${yes.run}>Yes, I did</${Button}><${Button} kind="small" busy=${stop.busy} onClick=${stop.run}>No</${Button}>`}>The 10 minutes ran out on ${formatMoment(now.getTime() - (gone - STRETCH))}.<${ErrorNote} error=${yes.error ?? stop.error} /></${Note}>`;
   if (at.done) return html`<${Note} tone="good" title="All seven done" actions=${html`<${Button} kind="small main" busy=${stop.busy} onClick=${stop.run}>Close</${Button}>`}>That’s ticked for you.</${Note}>`;
   return html`<section class="timer" role="timer" aria-label=${`${at.name}, ${clock(at.left)} left`}><span>${at.i + 1} of ${STRETCHES.length}</span><strong>${at.name}</strong><b>${clock(at.left)}</b><span>${at.side ?? 'Hold and breathe'}</span><div class="bar"><div style=${{ width: `${(1 - at.total / STRETCH) * 100}%` }}></div></div><span>${at.next ? `Next: ${at.next}` : 'Last one'}</span></section>
     <div class="pair"><${Button} kind="main" busy=${pause.busy} onClick=${pause.run}>${run.startedAt ? 'Pause' : 'Carry on'}</${Button}><${Button} busy=${stop.busy} onClick=${stop.run}>Stop</${Button}></div><${ErrorNote} error=${pause.error ?? stop.error} />`;

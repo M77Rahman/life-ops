@@ -5,7 +5,7 @@ import { byDay, complete, prayed, broke, streak } from './deen.js';
 import { GRADES, grade, history, readHifz } from './hifz.js';
 import { MAIN, bestOf, finished, inRamadan, kg, lift, nameOf, past, planOn, thisWeek, weekTarget } from './gym.js';
 import { average, one, stretchDays, streak as inARow } from './body.js';
-import { clean, cleanFrom, doneDays, going, hm, isDaily, promisesBetween, resisted, run, screenBetween, screenPlan, wasOn } from './habits.js';
+import { clean, cleanFrom, cleanOn, doneDays, going, hm, isDaily, promisesBetween, resisted, run, screenBetween, screenPlan, wasOn } from './habits.js';
 import { averageClock, averageNights, clockAt, hours, inBed } from './routine.js';
 import { DEEP_WEEK, LEARNING, deepWeek, learning } from './mind.js';
 import { exact, pounds, week as spending } from './money.js';
@@ -105,8 +105,9 @@ export const MEASURES = [
   } },
   liftMeasure('bench', 'Bench press'), liftMeasure('squat', 'Squat'), liftMeasure('pull-up', 'Pull-up'), liftMeasure('ohp', 'Overhead press'),
   // A habit is clean on a finished day unless you logged that you gave in, so a slip today counts now.
+  // One you've since stopped still counts for the days it was on.
   { id: 'clean', group: 'Habits', title: 'Clean days', to: 'habits', better: 1, show: percent, read(d, w) {
-    const rows = d.habits.filter(h => !isDaily(h) && !h.archived).map(h => { const on = each([w.monday, cleanFrom(h)].sort()[1], w.last).length, slip = w.end > w.last && clean(h, d.urges, w.end).slipToday ? 1 : 0; return { h, on: on + slip, clean: on ? clean(h, d.urges, addDays(w.last, 1)).total - clean(h, d.urges, w.monday).total : 0 }; }).filter(r => r.on), sum = k => rows.reduce((n, r) => n + r[k], 0);
+    const rows = d.habits.filter(h => !isDaily(h)).map(h => { const slips = new Set(d.urges.filter(u => u.habitId === h.id && u.result === 'gave').map(u => u.date)), on = each(w.monday, w.end).filter(x => cleanOn(h, x) && (x <= w.last || slips.has(x))); return { h, on: on.length, clean: on.filter(x => !slips.has(x)).length }; }).filter(r => r.on), sum = k => rows.reduce((n, r) => n + r[k], 0);
     return rows.length ? { ...of(sum('clean'), sum('on')), detail: rows.length > 1 ? rows.map(r => `${r.h.name} ${r.clean} of ${r.on}`) : [] } : null;
   } },
   { id: 'urges', group: 'Habits', title: 'Urges beaten', to: 'habits/urges', better: 1, show: percent, read(d, w) {

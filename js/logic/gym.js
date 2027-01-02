@@ -7,7 +7,8 @@ export const WEEKS = 12, RESUME = 7, TESTS = ['bench', 'squat', 'pull-up'], FIND
 // ---- the 12 weeks: { id, planId, startDate, resumeWeek } ----
 // Ramadan pauses the counter, and it picks up at week 7 the day after. That first week runs
 // on to the end of a full training week. A Ramadan that comes after week 7 carries on with
-// the week it cut short; one that comes before the block started delays week 1.
+// the week it cut short, or the next one if that week was finished; one that comes before the block
+// started delays week 1.
 // { state: 'none' | 'before' | 'on' | 'ramadan' | 'after', week, days, back, resume }
 export function blockAt(block, seasons, day) {
   if (!block) return { state: 'none', week: null };
@@ -15,9 +16,9 @@ export function blockAt(block, seasons, day) {
   let from = block.startDate, base = 1;
   for (const r of seasons.filter(s => s.kind === 'ramadan' && s.end >= block.startDate).sort((a, b) => a.start.localeCompare(b.start))) {
     if (r.start > day) break;
-    const cut = addDays(r.start, -1), week = cut < block.startDate ? 0 : at(from, base, cut);
-    if (week > WEEKS) break;
-    const resume = week ? Math.max(block.resumeWeek ?? RESUME, week) : 1, back = addDays(r.end, 1);
+    const cut = addDays(r.start, -1), week = cut < block.startDate ? 0 : at(from, base, cut), next = week + (daysBetween(from, cut) % 7 === 6);
+    if (next > WEEKS) break;
+    const resume = week ? Math.max(block.resumeWeek ?? RESUME, next) : 1, back = addDays(r.end, 1);
     if (day <= r.end) return day < block.startDate ? { state: 'before', week: null, days: daysBetween(day, back) } : { state: 'ramadan', week: week || null, resume, back };
     const over = ((daysBetween(block.startDate, back) % 7) + 7) % 7;
     from = over ? addDays(back, 7 - over) : back; base = resume;

@@ -61,7 +61,7 @@ test('the app has no outside addresses in it', () => {
 });
 test('privacy check catches personal data and lets fake data through', () => {
   const join = (...p) => p.join('');
-  for (const bad of [join('someone@', 'mail.test'), join('07', '700 900 123'), join('12-', '34-56'), join('£', '20'), join('https://claude.ai', '/code/x'), join('80', '.5 kg')]) assert.ok(problems(bad, []).length, bad);
+  for (const bad of [join('someone@', 'mail.test'), join('07', '700 900 123'), join('12-', '34-56'), join('£', '20'), join('https://claude.ai', '/code/x'), join('https://claude.ai', '/chat/x'), join('Claude', '-Session: x'), join('80', '.5 kg')]) assert.ok(problems(bad, []).length, bad);
   assert.deepEqual(problems('Secret Word', ['secret']), ['a word from your private list']);
-  for (const ok of ['noreply@anthropic.com', '116 123', '2031-01-01', '2.5 kg', 'nothing here']) assert.deepEqual(problems(ok, []), [], ok);
+  for (const ok of ['noreply@anthropic.com', '116 123', '2031-01-01', '2.5 kg', 'nothing here', '[Claude Code](https://claude.ai/code)']) assert.deepEqual(problems(ok, []), [], ok);
 });
