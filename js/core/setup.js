@@ -45,7 +45,7 @@ const BLOCK = {
 const SECTIONS = {
   dates: {
     title: 'Dates', store: 'lifeDates', name: r => r.title, detail: r => formatDay(r.date, { day: 'numeric', month: 'short', year: 'numeric' }),
-    shape: { id: ID, title: need(text()), date: need(day), endDate: day, kind: oneOf('event', 'deadline', 'islamic', 'birthday'), expected: bool, notes: text(1000) },
+    shape: { id: ID, title: need(text()), date: need(day), endDate: day, kind: oneOf('event', 'deadline', 'islamic', 'birthday', 'passport', 'visa'), expected: bool, yearly: bool, notes: text(1000) },
     check: r => r.endDate && r.endDate < r.date ? ['endDate', 'is before the start date'] : null,
   },
   targets: {

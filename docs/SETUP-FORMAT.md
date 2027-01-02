@@ -52,7 +52,7 @@ Keep it in Files on your phone. Never put it in this repo. Everything below is m
 
 | Field | Choices |
 |---|---|
-| `dates.kind` | `event`, `deadline`, `islamic`, `birthday`. `expected: true` means the date may still move |
+| `dates.kind` | `event`, `deadline`, `islamic`, `birthday`, `passport`, `visa` (dated the day it runs out). `expected: true` means the date may still move. Birthdays repeat every year; `yearly: true` repeats anything else. An `islamic` date takes the place of the app's own estimate for that occasion |
 | `habits.kind` | `core`, `good`, `bad`, `quit` (`quit` needs `quitDate`). Bad habits use `invisible`, `unattractive`, `difficult`, `unsatisfying`, `replacement`, and `cleanFrom` (the date clean days count from). New (`good`) habits wait until you tap Start, 3 at a time |
 | `templates.kind` | `work`, `off`, `other`. `mustBeUpBy` wins over sunrise; `getUp` is for the early-Fajr months |
 | `measures.kind` | `weight` (kg), `waist` (cm) |

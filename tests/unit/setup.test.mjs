@@ -49,8 +49,8 @@ test('unknown fields are left out with a warning, and can’t sneak in', () => {
 });
 
 test('sw.js lists the current files', () => { execFileSync('node', [new URL('tools/build-sw.mjs', root).pathname, '--check']); });
-// Two exceptions, which open only when tapped: sources for religious text, and Apple's guide on the Help page.
-const LINKS = { 'js/sections/habit-help.js': ['https://support.apple.com/guide/shortcuts/'], 'js/logic/texts.js': ['https://quran.com/${n}', 'https://sunnah.com/${book}/${n}', 'https://sunnah.com/${book}:${n}'] };
+// The exceptions open only when tapped: sources for religious text and Islamic dates, Apple's guide on the Help page, and travel advice.
+const LINKS = { 'js/logic/hijri.js': ['https://webspace.science.uu.nl/~gent0113/islam/ummalqura_principal.htm', 'https://muslimhands.org.uk/_ui/uploads/t0stm9/Calendar_UK.pdf', 'https://irusa.org/hijri-calendar/'], 'js/sections/life-plan.js': ['https://www.gov.uk/foreign-travel-advice'], 'js/sections/habit-help.js': ['https://support.apple.com/guide/shortcuts/'], 'js/logic/texts.js': ['https://quran.com/${n}', 'https://sunnah.com/${book}/${n}', 'https://sunnah.com/${book}:${n}'] };
 test('the app has no outside addresses in it', () => {
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'js', 'css', 'index.html', 'sw.js', 'vendor/*.js'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
   assert.ok(files.length > 25);

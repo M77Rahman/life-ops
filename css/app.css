@@ -202,3 +202,10 @@ blockquote { padding-left: 14px; border-left: 3px solid var(--accent); }
 span.bar { display: block; }
 .week.three.sum3 b { font-size: 18px; white-space: nowrap; }
 .answers { padding: 10px 0 14px; }
+.choice a { flex: 1; min-height: 44px; border-radius: 10px; color: var(--muted); font-weight: 500; padding: 4px; display: grid; place-items: center; text-align: center; } .choice a[aria-current=page] { background: var(--raised); color: var(--text); }
+button.card { width: 100%; text-align: left; color: inherit; } .stat.first { background: var(--accent); color: var(--on-accent); gap: 4px; } .stat.first small { color: inherit; } .stat.first b { font-size: 44px; } .stat.first > small:first-child { font: 600 20px/1.25 var(--round); } .pair > .stat:only-child { grid-column: 1 / -1; }
+.link-row { min-height: 44px; display: grid; align-content: center; } .big small { font: 500 17px/1.2 var(--round); }
+.person + .person { border-top: 1px solid var(--line); padding-top: 4px; } .person .row { padding-top: 0; } .btn.toggle { min-height: 48px; } .btn.toggle[aria-pressed=true] { background: none; color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .shots > * { min-width: 0; position: relative; } .shots .photo { aspect-ratio: 1; min-height: 0; } .drop { position: absolute; top: 0; right: 0; width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; } .drop .icon { width: 30px; height: 30px; padding: 5px; border-radius: 50%; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.today-line { display: flex; align-items: center; gap: 12px; color: var(--accent); font-weight: 600; } .today-line::after { content: ""; flex: 1; border-top: 2px solid var(--accent); } section.stack > h2 { margin: 0; }
+.link-in { display: inline; padding: 12px 0; }

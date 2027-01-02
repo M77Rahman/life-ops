@@ -2,7 +2,7 @@ process.env.TZ = 'Europe/London';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { forDay, topThree, unfinished, upcoming, someday, finished, move, drop, setDone, fits, dayName, targetId, addToTarget } from '../../js/logic/tasks.js';
-import { timeline, nowNext, lasts, nextDates, countdown } from '../../js/logic/day.js';
+import { timeline, nowNext, lasts, countdown } from '../../js/logic/day.js';
 import { reflectionsFor, hasContent, search, planLines, preview } from '../../js/logic/journal.js';
 import { mondayOf, addDays } from '../../js/core/dates.js';
 
@@ -70,12 +70,9 @@ test('time left is right on the nights the clocks change', () => {
   assert.equal(left('2030-10-26', '2030-10-26T23:00'), '9 hr'); // autumn back
   assert.deepEqual([1, 60000, 61000, 3600000, 5400000].map(lasts), ['1 min', '1 min', '2 min', '1 hr', '1 hr 30 min']);
 });
-test('countdown shows the next date and the one after', () => {
-  const d = (title, date, endDate) => ({ title, date, endDate });
-  const l = [d('c', '2030-06-01'), d('past', '2030-05-14'), d('on', '2030-05-10', '2030-05-16'), d('b', '2030-05-16')];
-  assert.deepEqual(nextDates(l, D).map(x => [x.title, countdown(x, D)]), [['on', 'On now'], ['b', 'Tomorrow']]);
-  assert.equal(countdown(d('x', D), D), 'Today'); assert.equal(countdown(d('x', '2030-06-01'), D), '17 days'); assert.deepEqual(nextDates([], D), []);
-  assert.equal(countdown(d('x', '2030-04-01'), '2030-03-30'), '2 days');
+test('countdown says today, tomorrow, days, or on now until it ends', () => {
+  const d = (date, endDate) => ({ date, endDate });
+  assert.deepEqual([d(D), d('2030-05-16'), d('2030-06-01'), d('2030-05-10', '2030-05-16')].map(x => countdown(x, D)), ['Today', 'Tomorrow', '17 days', 'On now']); assert.equal(countdown(d('2030-04-01'), '2030-03-30'), '2 days');
 });
 
 test('journal: search, questions and plan lines', () => {
