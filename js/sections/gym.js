@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useMemo, useRef, useLive, useAction, useAutosave, useDraft, useTyping, Page, Card, Button, LinkRow, InfoRow, Field, Area, Choice, Chips, Switch, Sheet, Note, ErrorNote, SaveState, Icon } from '../ui/kit.js';
+import { html, useState, useEffect, useMemo, useRef, useLive, useAction, useAutosave, useDraft, useTyping, Page, Card, Button, LinkRow, Field, Area, Choice, Chips, Switch, Sheet, Note, ErrorNote, SaveState, Icon } from '../ui/kit.js';
 import { useNow } from '../ui/day.js';
 import { LineChart } from '../ui/chart.js';
 import { db, req } from '../core/db.js';
@@ -7,7 +7,7 @@ import { lifeDay } from '../core/prayer.js';
 import { UserError, uid, plural, sameValue } from '../core/util.js';
 import { clock } from '../logic/habits.js';
 import { PLAN, warmUp } from '../logic/gym-plan.js';
-import { WEEKS, FINDS, MAIN, blockAt, currentBlock, inRamadan, part, phaseOf, weekTarget, nextSession, finished, thisWeek, countSets, build, slots, setName, targetText, restText, restAfter, kg, past, best, lift, lastText, suggest, judge, prefill, restLeft, showing, isWarm, complete } from '../logic/gym.js';
+import { WEEKS, FINDS, MAIN, blockAt, currentBlock, planOn, inRamadan, part, phaseOf, weekTarget, nextSession, finished, thisWeek, countSets, build, slots, setName, targetText, restText, restAfter, kg, past, best, bestOf, nameOf, lift, lastText, suggest, judge, prefill, restLeft, showing, isWarm, complete } from '../logic/gym.js';
 
 const short = { weekday: 'short', day: 'numeric', month: 'short' }, full = { ...short, year: 'numeric' };
 const byStart = (a, b) => b.date.localeCompare(a.date) || (b.startedAt ?? '').localeCompare(a.startedAt ?? '');
@@ -20,7 +20,7 @@ export function useGym(today) {
   }, ['gymPlans', 'gymBlocks', 'gymSessions', 'gymSets', 'seasons', 'settings']);
   return useMemo(() => {
     if (!d) return null;
-    const block = currentBlock(d.blocks, d.seasons, today), plan = d.plans.find(p => p.id === block?.planId) ?? d.plans[0] ?? null, at = blockAt(block, d.seasons, today), ramadan = inRamadan(d.seasons, today);
+    const block = currentBlock(d.blocks, d.seasons, today), plan = planOn(d.plans, d.blocks, d.seasons, today), at = blockAt(block, d.seasons, today), ramadan = inRamadan(d.seasons, today);
     const blockId = ['on', 'ramadan', 'after'].includes(at.state) ? block.id : null, done = d.sessions.filter(finished), inBlock = done.filter(s => (s.blockId ?? null) === blockId);
     return { ...d, block, plan, at, ramadan, blockId, done, phase: plan && phaseOf(plan, at, ramadan), open: d.sessions.find(s => !finished(s)) ?? null, next: plan && nextSession(plan, inBlock), week: thisWeek(d.sessions, today), target: plan && weekTarget(plan, ramadan) };
   }, [d, today]);
@@ -190,8 +190,6 @@ export function GymHistory({ g }) {
     ${g.done.length > many && html`<${Button} onClick=${() => setMany(many + 30)}>Show more</${Button}>`}
     ${names.size > 0 && html`<${Card} class="rows"><h2 class="row-title">Exercises</h2>${[...names].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => html`<${LinkRow} key=${id} to=${`body/lift/${id}`} title=${n} />`)}</${Card}>`}`;
 }
-export const nameOf = (g, id) => { for (const s of g.sessions) { const e = [...s.exercises, ...s.minimum].find(e => e.id === id); if (e) return e.name; } for (const s of g.plan?.sessions ?? []) { const e = s.exercises.find(e => e.id === id); if (e) return e.name; } return 'Exercise'; };
-const bestOf = list => list.map(p => ({ ...best(p), date: p.date })).filter(b => b.reps != null).sort((a, b) => b.weight - a.weight || b.reps - a.reps)[0] ?? null;
 export const lifts = g => MAIN.map(id => { const list = past(g.done, g.sets, id); return { id, name: nameOf(g, id), list, top: bestOf(list) }; });
 export function Lift({ g, id }) {
   const list = useMemo(() => past(g.done, g.sets, id), [g, id]), top = bestOf(list);

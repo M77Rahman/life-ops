@@ -31,6 +31,8 @@ export function currentBlock(blocks, seasons, day) {
   const l = [...blocks].sort((a, b) => a.startDate.localeCompare(b.startDate)), now = l.filter(b => b.startDate <= day).at(-1) ?? null, next = l.find(b => b.startDate > day) ?? null;
   return now && !(next && blockAt(now, seasons, day).state === 'after') ? now : next;
 }
+// The plan in use on a day: the block's, or the first one.
+export const planOn = (plans, blocks, seasons, day) => plans.find(p => p.id === currentBlock(blocks, seasons, day)?.planId) ?? plans[0] ?? null;
 export const inRamadan = (seasons, day) => seasons.some(s => s.kind === 'ramadan' && day >= s.start && day <= s.end);
 export const part = (plan, week) => week ? plan?.blocks?.find(b => b.fromWeek <= week && week <= b.toWeek) ?? null : null;
 // What kind of session this is: 'reset', 'build', 'deload', 'test', 'ramadan' or 'free' (outside a block).
@@ -127,6 +129,9 @@ const mainWeight = p => { const w = working(p), top = w.filter(s => s.kind === '
 export const best = p => { const w = mainWeight(p), s = working(p).filter(x => (x.weight ?? 0) === w).sort((a, b) => b.reps - a.reps)[0]; return s ? { weight: w, reps: s.reps } : null; };
 
 export const lift = (w, reps) => `${w ? kg(w) : 'bodyweight'} x ${reps}`;
+// The heaviest of several sessions, then the most reps.
+export const bestOf = list => list.map(p => ({ ...best(p), date: p.date })).filter(b => b.reps != null).sort((a, b) => b.weight - a.weight || b.reps - a.reps)[0] ?? null;
+export const nameOf = ({ sessions, plan }, id) => { for (const s of sessions) { const e = [...s.exercises, ...s.minimum].find(e => e.id === id); if (e) return e.name; } for (const s of plan?.sessions ?? []) { const e = s.exercises.find(e => e.id === id); if (e) return e.name; } return 'Exercise'; };
 // "80 kg x 8, then 70 kg x 10, 9 (2 left)", with the reps left on the last set that has them.
 export function lastText(p) {
   const groups = []; for (const s of working(p)) { const g = groups.at(-1); if (g && g.w === (s.weight ?? 0)) g.reps.push(s.reps); else groups.push({ w: s.weight ?? 0, reps: [s.reps] }); }

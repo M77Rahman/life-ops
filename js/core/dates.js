@@ -15,6 +15,9 @@ export const addDays = (day, n) => fromUtc(utc(day) + n * 864e5);
 export const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
 export const weekday = day => new Date(utc(day)).getUTCDay(); // 0 = Sunday
 export const mondayOf = day => addDays(day, -((weekday(day) + 6) % 7));
+// Which week a Sunday review asks about: this one on Sunday, and the one before until Wednesday
+// if you missed it. Otherwise null.
+export const askedWeek = today => weekday(today) === 0 ? mondayOf(today) : weekday(today) <= 3 ? addDays(mondayOf(today), -7) : null;
 
 // The day a tap counts for. Before 03:00 (or Fajr, if that comes first) it is
 // still yesterday. `cutoff` is wall-clock time; `fajr` is today's Fajr as a Date.

@@ -9,9 +9,9 @@ import { savePhoto, dropPhoto, shrink } from '../core/photos.js';
 import { Photo } from '../ui/photo.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { averageNights, hours } from '../logic/routine.js';
-import { lift, best } from '../logic/gym.js';
+import { lift, best, nameOf } from '../logic/gym.js';
 import { LIMITS, CARDIO, CARDIO_MIN, STEPS, SLEEP, FOOD, OPTIONS, measureId, latest, average, one, trend, energy, waist, cardioWeek, readTime, clockTime, fastest, foodItem, foodFor } from '../logic/body.js';
-import { useGym, number, GymCard, SessionPage, GymHistory, Lift, nameOf, lifts, PlanPage, PlanSession, OldWeights } from './gym.js';
+import { useGym, number, GymCard, SessionPage, GymHistory, Lift, lifts, PlanPage, PlanSession, OldWeights } from './gym.js';
 import { StretchCard, Stretch } from './stretch.js';
 import { DayBar } from './salah-ui.js';
 

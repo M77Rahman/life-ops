@@ -10,8 +10,8 @@
 | 6 Body | Live. Phone problems are reported as they're found |
 | 7 Mind | Live. Phone problems are reported as they're found |
 | 8 Money, CSV import | Live. Phone problems are reported as they're found |
-| 9 Life | Built and tested. Waiting for the phone check |
-| 10 Sunday review, trends | Next |
+| 9 Life | Live. Phone problems are reported as they're found |
+| 10 Sunday review, trends | Built and tested. Waiting for the final phone check |
 
 ## Decisions
 - Plain JavaScript modules, Preact and htm, no build step: the files tested are the files served.
@@ -63,12 +63,20 @@
 - Money on Today is a link and counts only, never a name or amount, because Money is behind the passcode.
 - Warnings show 30, 7 and 1 day before, and on the day. Each stays until "Got it" (`lifeSeen`), so a day the app wasn't opened loses none. A moved date warns again. They're only in the app: nothing can be sent without a server.
 - 29 February comes round on the 28th in other years.
-- Islamic dates: worked out from the Umm al-Qura month lengths in `js/logic/hijri.js` (1446 to 1500), never typed. Always shown as estimates until confirmed. Order: Ramadan set in Deen, then the user's own date within 15 days, then the estimate. The browser's own Umm al-Qura calendar isn't used: it's a day out in about a third of months from 1451.
+- Islamic dates: worked out from the Umm al-Qura month lengths in `js/logic/hijri.js` (1446 to 1500), never typed. Always shown as estimates until confirmed. Order: Ramadan set in Deen, then the user's own date within 15 days, then the estimate. An own date replaces an estimate only when its title is the occasion's name and nothing else (`names` in `hijri.js`); "Trip in Ramadan" stays its own date. The browser's own Umm al-Qura calendar isn't used: it's a day out in about a third of months from 1451.
 - A plan's monthly amount counts this month up to the month before it's needed, at least one, rounded up to the penny. A pot linked to several plans goes to the one needed first, ideas last, and is never counted twice.
 - Plan costs are behind the passcode, like the pots they show. Names, dates and checklists aren't.
 - Passports and visas are `lifeDates` dated the day they run out, and plans point at them. A passport should have 6 months left after the trip unless the plan says 3 or none: that's our careful default, not a rule.
 - People: last contact is worked out from `contactLog` (`date|person|how`). Nothing is scored.
 - Memory photos are kept twice, 1600 px and 480 px, both drawn again so the location is gone. Ones a form drops or never saves are deleted when it closes.
+- Sunday review: every scoreboard number comes from the section's own function, through `MEASURES` in `js/logic/review.js`. `null` means no data and shows as "No data", never 0. A typed zero is a real zero.
+- Scoreboard weeks are Monday to Sunday. Averages use the days logged. Promises and clean days count finished days; a slip today counts at once. A week with no habit ticked is no data, though Habits shows 0%. A half-finished week's weight uses that week's days only, so until Sunday it can differ from Body's 7-day average.
+- The review is asked for on Sunday and until Wednesday if missed (`askedWeek`, shared with the spending review). Any past week can be written later. Finishing needs a weakness, an answer for each past change, and a change for next week if it isn't over.
+- Reviews are `weeklyReviews` `monday|week` (the spending review is `monday|money`); changes are `changes` `monday|change|1` or `2`. Finishing also writes a journal note with the same id.
+- Same weakness: consecutive weeks only, a week without a review ends the run. "Something else" is compared by its words. Three in a row asks for a system change.
+- Trends average the weeks that have a number and compare them with the same number of weeks before. Gaps in a chart are never joined. Patterns count, never claim a cause, use the last 12 weeks, and wait for 4 weeks with data.
+- Next week's shifts copy a day template, like Routine. A day changed by hand asks before it's replaced.
+- Today says only that a review is due or that there's a change for today, never the words.
 - Screen Time: the first 7 days from the first log are the baseline. The target drops 30 minutes at week 2, then every 2 weeks, until under 2 hours.
 - Sleep is kept under the day you wake, as real moments, so clock changes give real hours. A second tap never moves a logged time.
 - Using a template copies its blocks and wake times into the day, so editing a template never changes a planned day.

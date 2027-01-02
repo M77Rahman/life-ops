@@ -55,6 +55,13 @@ export function averageNights(sleep, last, days = 7) {
   const l = sleep.filter(s => s.date > addDays(last, -days) && s.date <= last).map(inBed).filter(Boolean);
   return { nights: l.length, ms: l.length ? l.reduce((a, b) => a + b, 0) / l.length : null };
 }
+// The average time on the clock, for 'bed' or 'up', in minutes after midnight. Bedtimes after
+// midnight carry on from the evening, so 23:30 and 00:30 average to 24:00.
+export function averageClock(sleep, last, kind, days = 7) {
+  const l = sleep.filter(s => s[kind] && s.date > addDays(last, -days) && s.date <= last).map(s => { const [h, m] = localTime(new Date(s[kind])).split(':').map(Number); return h * 60 + m + (kind === 'bed' && h < 12 ? 1440 : 0); });
+  return { nights: l.length, at: l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null };
+}
+export const clockAt = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 // What you typed as real moments. A bedtime from noon on is the evening before. A time you
 // didn't change keeps its exact moment.
 export function sleepTimes(date, bed, up, old) {

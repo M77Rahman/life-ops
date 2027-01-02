@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useLive, useAction, useAutosave, useDraft, Card, Button, LinkRow, Field, Chips, Sheet, Note, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useEffect, useLive, useAction, useAutosave, useDraft, Card, Button, LinkRow, Field, Chips, Sheet, Note, ErrorNote } from '../ui/kit.js';
 import { useNow } from '../ui/day.js';
 import { db } from '../core/db.js';
 import { isDay, isTime, localTime, formatDay, addDays } from '../core/dates.js';

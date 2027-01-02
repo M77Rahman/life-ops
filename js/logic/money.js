@@ -1,4 +1,4 @@
-import { addDays, daysBetween, mondayOf, weekday } from '../core/dates.js';
+import { addDays, askedWeek, daysBetween } from '../core/dates.js';
 import { addMonths, lastOf, monthOf } from './mind.js';
 
 // Every amount is whole pence. Money out is negative and money in is positive.
@@ -171,7 +171,7 @@ export const zakatOn = (total, nisab) => nisab && total >= nisab ? Math.round(to
 // It looks at Monday to Sunday. Asked for on Sunday, and until Wednesday if you missed it.
 export const reviewId = monday => `${monday}|money`;
 export function reviewDue(reviews, txs, today) {
-  const sunday = weekday(today) === 0, monday = sunday ? mondayOf(today) : weekday(today) <= 3 ? addDays(mondayOf(today), -7) : null;
+  const monday = askedWeek(today);
   return monday && !reviews.some(r => r.id === reviewId(monday)) && between(txs, monday, addDays(monday, 6)).length ? monday : null;
 }
 export function week(txs, monday) {

@@ -1,4 +1,4 @@
-import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, InfoRow, Field, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
 import { useDay, useNow } from '../ui/day.js';
 import { ListEditor, useList } from '../ui/text.js';
 import { db } from '../core/db.js';
@@ -7,8 +7,8 @@ import { prayer, showTime, onLondonTime } from '../core/prayer.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { dayName } from '../logic/tasks.js';
 import { prayed } from '../logic/deen.js';
-import { getSet, nextItem, dhikrId } from '../logic/dhikr.js';
-import { TIMES, NIGHT, readTimes, wake, night, nightItem, fromTemplate, changedByHand, withTimes, nightOf, upDay, inBed, hours, averageNights, sleepTimes, moment } from '../logic/routine.js';
+import { getSet, nextItem } from '../logic/dhikr.js';
+import { TIMES, NIGHT, readTimes, wake, night, nightItem, fromTemplate, changedByHand, withTimes, nightOf, upDay, inBed, hours, averageNights, averageClock, clockAt, sleepTimes, moment } from '../logic/routine.js';
 import { BlockFields, checkBlocks, KINDS } from './blocks.js';
 import { useStretch, setStretch } from './stretch.js';
 
@@ -49,11 +49,14 @@ function SleepCard() {
     ${edit && html`<${SleepSheet} key=${edit} date=${edit} row=${sleep.find(s => s.id === edit)} onClose=${() => setEdit(null)} />`}</${Card}>`;
 }
 
+// Sets a day from a template, or clears it. The Sunday review uses these too.
+export const setDay = async (day, t) => { await db.update('dayPlans', day, old => ({ ...old, ...fromTemplate(t), date: day })); await db.delete('meta', `draft.blocks.${day}`); };
+export const clearDay = async day => { await db.delete('dayPlans', day); await db.delete('meta', `draft.blocks.${day}`); };
 // One tap sets tomorrow from a template. It asks first only if that would lose blocks
 // you changed by hand.
 export function Tomorrow({ today }) {
   const day = addDays(today, 1), data = useDayPlan(day), times = useTimes(), { settings } = useStore(prayer), [ask, setAsk] = useState(null);
-  const set = useAction(async t => { await db.update('dayPlans', day, old => ({ ...old, ...fromTemplate(t), date: day })); await db.delete('meta', `draft.blocks.${day}`); setAsk(null); });
+  const set = useAction(async t => { await setDay(day, t); setAsk(null); });
   if (!data || !times) return null;
   const { plan, templates } = data, w = wake(day, plan, times, settings), tap = t => changedByHand(plan, templates) ? setAsk(t) : set.run(t);
   return html`<${Card}><div class="between"><h2>Tomorrow</h2><small>${formatDay(day, { weekday: 'long', day: 'numeric', month: 'short' })}</small></div>
@@ -115,7 +118,7 @@ function Nights() {
   const now = useNow(), sleep = useSleep(), [edit, setEdit] = useState(null), [many, setMany] = useState(14);
   if (!sleep) return null;
   const today = localDay(now), by = new Map(sleep.map(s => [s.id, s])), ahead = sleep.filter(s => s.id > today).map(s => s.id), weeks = [0, 1, 2, 3].map(i => [i, averageNights(sleep, addDays(today, -7 * i))]);
-  return html`<${Card} title="Average in bed"><div>${weeks.map(([i, a]) => html`<${InfoRow} key=${i} title=${i ? `${i * 7} to ${i * 7 + 6} nights ago` : 'Last 7 nights'} value=${a.ms ? `${hours(a.ms)}${a.nights < 7 ? ` (${plural(a.nights, 'night')})` : ''}` : 'Not logged'} />`)}</div></${Card}>
+  return html`<${Card} title="Average in bed"><div>${weeks.map(([i, a]) => { const [bed, up] = ['bed', 'up'].map(k => averageClock(sleep, addDays(today, -7 * i), k).at); return html`<div class="row" key=${i}><span class="row-text"><b>${i ? `${i * 7} to ${i * 7 + 6} nights ago` : 'Last 7 nights'}</b>${(bed ?? up) !== null && html`<small>${[bed !== null && `bed ${clockAt(bed)}`, up !== null && `up ${clockAt(up)}`].filter(Boolean).join(', ')}</small>`}</span><span class="value">${a.ms ? `${hours(a.ms)}${a.nights < 7 ? ` (${plural(a.nights, 'night')})` : ''}` : 'Not logged'}</span></div>`; })}</div></${Card}>
     <${Card} class="rows"><h2 class="row-title">Nights</h2>${[...ahead, ...Array.from({ length: many }, (_, i) => addDays(today, -i))].map(d => { const s = by.get(d), ms = inBed(s); return html`<button type="button" class="row" key=${d} onClick=${() => setEdit(d)}><span class="row-text"><b>${d > today ? 'Tonight' : `Night to ${d >= addDays(today, -1) ? dayName(d, today).toLowerCase() : dayName(d, today)}`}</b><small>${s ? `${clockOf(s.bed)} to ${clockOf(s.up)}` : 'Not logged'}</small></span><span class="value">${ms ? hours(ms) : s ? 'Half logged' : 'Add'}</span><${Icon} name="chevron" /></button>`; })}</${Card}>
     <${Button} onClick=${() => setMany(many + 30)}>Show more</${Button}>
     ${edit && html`<${SleepSheet} key=${edit} date=${edit} row=${by.get(edit)} onClose=${() => setEdit(null)} />`}`;

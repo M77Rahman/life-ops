@@ -138,7 +138,7 @@ button.row { width: 100%; background: none; border: 0; text-align: left; } butto
 .row .round + .round { margin-left: 8px; }
 .scroll { overflow-x: auto; } .times { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } .times th { font-weight: 500; text-align: left; color: var(--muted); font-size: 13px; }
 .times th, .times td { padding: 9px 3px; white-space: nowrap; } .times tr + tr, .times tbody tr { border-top: 1px solid var(--line); } .times .current td, .times .current th { color: var(--accent); font-weight: 600; }
-.field select { width: 100%; min-height: 50px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; }
+.field select { width: 100%; contain: paint; min-height: 50px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; }
 
 .sheet { border: 0; padding: 0; width: 100%; max-width: 640px; max-height: calc(100dvh - var(--top) - 24px); margin: auto auto 0; background: var(--card); color: var(--text); border-radius: 24px 24px 0 0; overflow-y: auto; overscroll-behavior: contain; }
 .sheet::backdrop { background: var(--dim); } .sheet-in { padding: 0 calc(var(--right) + 16px) calc(var(--bottom) + 20px) calc(var(--left) + 16px); }
@@ -209,3 +209,6 @@ button.card { width: 100%; text-align: left; color: inherit; } .stat.first { bac
 .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .shots > * { min-width: 0; position: relative; } .shots .photo { aspect-ratio: 1; min-height: 0; } .drop { position: absolute; top: 0; right: 0; width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; } .drop .icon { width: 30px; height: 30px; padding: 5px; border-radius: 50%; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
 .today-line { display: flex; align-items: center; gap: 12px; color: var(--accent); font-weight: 600; } .today-line::after { content: ""; flex: 1; border-top: 2px solid var(--accent); } section.stack > h2 { margin: 0; }
 .link-in { display: inline; padding: 12px 0; }
+.change + .change { border-top: 1px solid var(--line); padding-top: 14px; } .change .row-text b { white-space: pre-wrap; }
+.shift select { flex: none; width: 50%; contain: paint; min-height: 46px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; } .spark .dot { fill: var(--mark); }
+.board .score { flex: none; max-width: 60%; font-size: 20px; line-height: 1.25; }

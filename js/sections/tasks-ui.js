@@ -1,4 +1,4 @@
-import { html, useAction, useDraft, Sheet, Button, Field, Chips, Switch, Note, ErrorNote, Tick } from '../ui/kit.js';
+import { html, useAction, useDraft, Sheet, Button, Field, Chips, Switch, ErrorNote, Tick } from '../ui/kit.js';
 import { db } from '../core/db.js';
 import { addDays, isDay } from '../core/dates.js';
 import { UserError, uid } from '../core/util.js';

@@ -29,7 +29,7 @@ export function doneDays(ticks) {
 // Core habits from before this section have no periods: they started with their first
 // tick. Ticking a day before the start moves the start back.
 export function spans(h, done = NONE) {
-  const first = [...done].sort()[0];
+  let first; for (const d of done) if (!first || d < first) first = d;
   const list = h.periods ?? (h.kind === 'core' ? [{ from: first ?? dayOf(h.createdAt), to: h.archived ? dayOf(h.updatedAt) : null }] : []);
   return list.length && first && first < list[0].from ? [{ ...list[0], from: first }, ...list.slice(1)] : list;
 }
@@ -143,6 +143,11 @@ export const resisted = urges => { const l = urges.filter(u => u.result); return
 export const GOAL = 120, DROP = 30;
 export const hm = m => { const h = Math.floor(m / 60), r = m % 60; return h ? r ? `${h} hr ${r} min` : `${h} hr` : `${r} min`; };
 const average = l => l.length ? Math.round(l.reduce((n, r) => n + r.minutes, 0) / l.length) : null;
+// The average of the days you typed in, never counting a missing day as nothing.
+export function screenBetween(rows, from, to) {
+  const l = rows.filter(r => r.date >= from && r.date <= to), typed = l.filter(r => Number.isFinite(r.minutes));
+  return { days: typed.length, average: average(typed), overrides: l.reduce((n, r) => n + (r.overrides ?? 0), 0) };
+}
 // Week 1 is the average you start from. Then 30 minutes less every 2 weeks (weeks 2 and 3,
 // 4 and 5, and so on) until the target is under 2 hours, where it stays.
 export const weekTarget = (baseline, week) => week < 2 || baseline === null ? null : Math.max(GOAL, baseline - DROP * Math.floor(week / 2));
@@ -151,9 +156,9 @@ export function screenPlan(rows, startDate, today) {
   const typed = rows.filter(r => Number.isFinite(r.minutes)).sort((a, b) => a.date.localeCompare(b.date));
   const start = startDate ?? typed[0]?.date ?? null;
   if (!start || start > today) return null;
-  const inWeek = w => typed.filter(r => r.date >= addDays(start, (w - 1) * 7) && r.date < addDays(start, w * 7));
-  const week = Math.floor(daysBetween(start, today) / 7) + 1, baseline = average(inWeek(1)), weeks = [];
-  for (let w = week; w >= 1; w--) { const l = inWeek(w), avg = average(l), target = weekTarget(baseline, w); weeks.push({ week: w, from: addDays(start, (w - 1) * 7), days: l.length, average: avg, target, ok: avg !== null && target !== null && onTarget(avg, target), overrides: rows.filter(r => r.date >= addDays(start, (w - 1) * 7) && r.date < addDays(start, w * 7)).reduce((n, r) => n + (r.overrides ?? 0), 0) }); }
+  const inWeek = w => screenBetween(rows, addDays(start, (w - 1) * 7), addDays(start, w * 7 - 1));
+  const week = Math.floor(daysBetween(start, today) / 7) + 1, baseline = inWeek(1).average, weeks = [];
+  for (let w = week; w >= 1; w--) { const x = inWeek(w), target = weekTarget(baseline, w); weeks.push({ week: w, from: addDays(start, (w - 1) * 7), ...x, target, ok: x.average !== null && target !== null && onTarget(x.average, target) }); }
   const target = weekTarget(baseline, week);
   return { start, week, day: daysBetween(start, today) + 1, baseline, target, nextDrop: target !== null && target > GOAL ? addDays(start, (Math.floor(week / 2) * 2 + 1) * 7) : null, weeks };
 }
