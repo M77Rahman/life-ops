@@ -73,7 +73,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.tap('Write your vision: who you’re becoming and why.'); await d.type('Vision', 'Fake vision'); await d.tap('Save'); await d.gone('Your vision'); await d.see('Fake vision');
     const salah = p => d.run(p => [...document.querySelectorAll('.salah button')].find(b => b.innerText.startsWith(p)).click(), p);
     await salah('Fajr'); await d.tap('Jamaat'); await d.see('1 of 5'); await salah('Dhuhr'); await d.tap('Missed'); await d.see('Missed'); await d.see('1 of 5');
-    await d.tap('Late'); await d.see('2 of 5'); await d.tap('Clear Dhuhr'); await d.see('1 of 5');
+    await d.tap('Late'); await d.see('2 of 5'); await d.tap('Clear Dhuhr'); await d.tap('Tap again to clear it'); await d.see('1 of 5');
     const add = async name => { await d.tap('Add habit'); await d.type('Habit', name); await d.tap('Core'); await d.run(() => { const b = [...document.querySelectorAll('.sheet button')].find(b => b.innerText.trim() === 'Save habit'); b.click(); b.click(); }); };
     await go('habits'); const shut = () => d.waitFor(() => !document.querySelector('.sheet')); await add('Fake habit'); await shut(); await add('FAKE habit'); await d.see('already have'); await d.tap('Close'); await d.tap('Discard'); await shut();
     assert.equal((await rows(d, 'habits')).length, 1);

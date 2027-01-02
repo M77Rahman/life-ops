@@ -1,4 +1,4 @@
-import { html, useState, useLive, useAction, useDraft, Page, Card, Button, Field, Area, Chips, Sheet, Note, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useAction, useDraft, Page, Card, Button, Field, Area, Chips, Sheet, Note, ErrorNote, Icon, Remove } from '../ui/kit.js';
 import { Locked } from '../ui/locked.js';
 import { db, req } from '../core/db.js';
 import { isDay, formatDay } from '../core/dates.js';
@@ -7,10 +7,11 @@ import { dayName } from '../logic/tasks.js';
 import { FOLLOW_UP, OUTCOMES, ENOUGH, followUpOn, toFollowUp, judged } from '../logic/mind.js';
 
 const plain = { day: 'numeric', month: 'short', year: 'numeric' }, day = d => formatDay(d, { weekday: 'short', ...plain }), lines = l => l.filter(Boolean).join('\n');
-// Saves a record together with its note in the journal. No text means no note.
+// Saves a record together with its note in the journal. No text means no note. `keep` leaves a note you
+// already have on the day it was written.
 export const saveNoted = (store, id, fn, note) => db.tx([store, 'notes'], 'readwrite', async t => {
   await db.change(t, store, id, fn);
-  if (note.text) await db.change(t, 'notes', note.id, old => ({ ...old, date: note.date, section: note.section, text: note.text })); else await req(t.objectStore('notes').delete(note.id));
+  if (note.text) await db.change(t, 'notes', note.id, old => ({ ...old, date: note.keep && old?.date || note.date, section: note.section, text: note.text })); else await req(t.objectStore('notes').delete(note.id));
 });
 export const deleteNoted = (store, id, notes) => db.tx([store, 'notes'], 'readwrite', async t => { await req(t.objectStore(store).delete(id)); for (const n of notes) await req(t.objectStore('notes').delete(n)); });
 
@@ -71,14 +72,14 @@ function FollowSheet({ d, today, onClose }) {
     const result = { date: d.result?.date ?? today, outcome: f.outcome, happened: f.happened.trim(), learnt: f.learnt.trim() };
     await saveNoted('decisions', d.id, old => old && { ...old, result }, { id: `followup|${d.id}`, date: result.date, section: 'Decision follow-up', text: lines([d.title, OUTCOMES.find(([k]) => k === f.outcome)[1], result.happened, result.learnt && `Learnt: ${result.learnt}`]) }); await close();
   });
-  const undo = useAction(async () => { await saveNoted('decisions', d.id, old => old && { ...old, result: null }, { id: `followup|${d.id}`, text: '' }); await close(); });
+  const undo = async () => { await saveNoted('decisions', d.id, old => old && { ...old, result: null }, { id: `followup|${d.id}`, text: '' }); await close(); };
   if (!f) return null;
   return html`<${Sheet} title="How did it go?" draft=${draft} onClose=${onClose}><form class="stack" novalidate onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <div class="tip"><small>On ${day(d.date)} you were ${d.confidence}% sure of this</small><p class="pre">${d.expect}</p></div>
     <${Chips} label="Was that right?" value=${f.outcome} options=${OUTCOMES} onChange=${v => draft.set({ outcome: v })} />
     <${Area} label="What happened (optional)" value=${f.happened} onValue=${v => draft.set({ happened: v })} /><${Area} label="What I learnt (optional)" value=${f.learnt} onValue=${v => draft.set({ learnt: v })} />
-    <${ErrorNote} error=${save.error ?? undo.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>
-    ${d.result && !draft.dirty && html`<${Button} kind="danger" busy=${undo.busy} onClick=${undo.run}>Undo the follow-up</${Button}>`}</form></${Sheet}>`;
+    <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>
+    ${d.result && !draft.dirty && html`<${Remove} sure="Tap again. What you wrote is deleted" run=${undo}>Undo the follow-up</${Remove}>`}</form></${Sheet}>`;
 }
 
 // ---- setbacks ----

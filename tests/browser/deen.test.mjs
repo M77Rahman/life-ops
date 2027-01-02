@@ -111,7 +111,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await go('deen/makeup', 'Make-up list'); await made('Undo Asr'); await d.see('1 to make up');
     const asr = (await rows(d, 'salah')).find(r => r.date > y && r.prayer === 'asr'); assert.deepEqual([asr.status, asr.reason, asr.madeUpOn], ['missed', 'Fake reason', null]);
     await go('today', 'Today'); await d.see('4 of 5'); await salah('Asr'); await d.tap('Late'); await d.see('5 of 5'); await go('deen', 'Deen'); await d.see('5 days'); // logged wrongly, now fixed
-    await salah('Fajr'); await d.tap('Clear Fajr'); await d.see('4 of 5 salah'); await d.see('4 days');
+    await salah('Fajr'); await d.tap('Clear Fajr'); await d.tap('Tap again to clear it'); await d.see('4 of 5 salah'); await d.see('4 days');
   });
 
   await it('sunnah, witr, Quran pages, khatm and listening', async () => {
@@ -127,7 +127,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.tap('Add'); await inSheet('Save'); await d.see('Write what you listened to'); await d.type('What you listened to', 'Fake listening'); await d.type('Minutes (optional)', '20'); await inSheet('Save'); await closed(); await d.see('20 min');
     await d.waitFor(() => { const b = [...document.querySelectorAll('button.row')].find(b => b.innerText.startsWith('Fake')); b?.click(); return !!b; }); await d.type('What you listened to', 'Fake second'); await inSheet('Save'); await closed(); await d.see('Fake second');
     await open('deen'); await d.see('Listened: Fake second'); await d.see('14 pages read today'); await d.see('Listening 1');
-    await go('deen/quran', 'Quran'); await d.waitFor(() => { const b = [...document.querySelectorAll('button.row')].find(b => b.innerText.startsWith('Fake')); b?.click(); return !!b; }); await inSheet('Delete'); await closed(); await d.see('Nothing logged yet');
+    await go('deen/quran', 'Quran'); await d.waitFor(() => { const b = [...document.querySelectorAll('button.row')].find(b => b.innerText.startsWith('Fake')); b?.click(); return !!b; }); await inSheet('Delete'); await inSheet('Tap again to delete'); await closed(); await d.see('Nothing logged yet');
   });
 
   await it('prayer times: adjustments, method and high-latitude rule are kept, and reset', async () => {

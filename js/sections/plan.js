@@ -2,6 +2,7 @@ import { html, useState, useLive, useAction, useDraft, Page, Card, Button, Field
 import { useDay } from '../ui/day.js';
 import { db } from '../core/db.js';
 import { mondayOf, addDays, formatDay } from '../core/dates.js';
+import { lifeDay } from '../core/prayer.js';
 import { UserError, uid } from '../core/util.js';
 import { forDay, upcoming, someday, finished, unfinished, targetId, addToTarget } from '../logic/tasks.js';
 import { TaskRow, TaskSheet, Unfinished, AreaPick, areasFrom } from './tasks-ui.js';
@@ -44,12 +45,14 @@ function Targets({ targets, day, areas }) {
         <div class="bar"><div style=${{ width: `${Math.min(100, t.amount ? now / t.amount * 100 : 100)}%` }}></div></div></div>`;
     })}</div>`}
     <${Button} icon="plus" onClick=${() => setEdit(null)}>Add target</${Button}>
-    ${edit !== undefined && html`<${TargetSheet} key=${edit?.id ?? 'new'} target=${edit} areas=${areas} count=${edit && (counts?.[targetId(monday, edit.id)]?.value ?? 0)} monday=${monday} onClose=${() => setEdit(undefined)} />`}
+    ${edit !== undefined && html`<${TargetSheet} key=${`${edit?.id ?? 'new'}|${monday}`} target=${edit} areas=${areas} count=${edit && (counts?.[targetId(monday, edit.id)]?.value ?? 0)} monday=${monday} onClose=${() => setEdit(undefined)} />`}
   </${Card}>`;
 }
 
 function TargetSheet({ target, areas, count, monday, onClose }) {
-  const draft = useDraft(target ? `target.${target.id}` : 'target.new', target ? { ...target, amount: String(target.amount), count: String(count) } : { id: uid(), title: '', area: '', amount: '', unit: 'times' });
+  const draft = useDraft(target ? `target.${target.id}` : 'target.new', target ? { ...target, amount: String(target.amount), count: String(count), week: monday } : { id: uid(), title: '', area: '', amount: '', unit: 'times' },
+    // "Done this week" typed in an earlier week isn't this week's. A draft from before 0.11.0 has no `week`, only when it was saved.
+    (v, at) => !target || (v.week ?? mondayOf(lifeDay(new Date(at)))) === monday ? v : { ...v, week: monday, count: String(count) });
   const f = draft.form, close = async () => { await draft.clear(); onClose(); };
   const number = (v, what) => { const n = Number(String(v).replace(',', '.')); if (String(v).trim() === '' || !(n >= 0 && n <= 1e6)) throw new UserError(`${what} should be a number.`); return n; };
   const save = useAction(async () => {

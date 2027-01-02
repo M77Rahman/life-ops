@@ -69,6 +69,9 @@ const percent = n => `${Math.round(n)}%`, tenth = n => Math.round(n * 10) / 10, 
 // ---- the scoreboard ----
 // read(d, week) gives { n, text, detail }: `n` is the number a trend follows, or null for no data.
 // `show` writes an average of `n`. `better` is 1 if higher is better, -1 if lower is, 0 if neither.
+// `since` is the day of your first entry, for what you count rather than measure: in a trend, a week after
+// it with nothing in it is a real zero. Without `since`, or before it, an empty week is left out.
+const earliest = rows => rows.reduce((a, r) => !a || r.date < a ? r.date : a, null);
 const liftMeasure = (id, name) => ({
   id, name, group: 'Body', better: 1, to: `body/lift/${id}`, lift: true,
   title: (d, today) => { const t = d.lifts.find(l => l.id === id)?.name(today); return !t || t === 'Exercise' ? name : t; },
@@ -93,7 +96,7 @@ export const MEASURES = [
     const days = each(w.monday, w.end).filter(day => d.days.get(day)?.hifz).length, got = inside(d.hifzReviews, w), fresh = d.pages.filter(p => !p.known && p.results[0]?.date >= w.monday && p.results[0].date <= w.end).length; if (!days && !got.length) return null;
     return { n: days, text: plural(days, 'day'), detail: [fresh && plural(fresh, 'new page'), ...Object.entries(GRADES).map(([k, t]) => { const n = got.filter(r => grade(r.mistakes) === k).length; return n && `${n} ${t.toLowerCase()}`; })] };
   } },
-  { id: 'gym', group: 'Body', title: 'Gym sessions', to: 'body/history', better: 1, show: count('session'), read(d, w) {
+  { id: 'gym', group: 'Body', title: 'Gym sessions', to: 'body/history', better: 1, show: count('session'), since: d => earliest(d.gymSessions.filter(finished)), read(d, w) {
     const n = thisWeek(d.gymSessions, w.end), plan = planOn(d.gymPlans, d.gymBlocks, d.seasons, w.end), target = plan && weekTarget(plan, inRamadan(d.seasons, w.end));
     return n ? { n, text: target ? `${n} of ${target}` : plural(n, 'session'), detail: [] } : target ? { n: null, detail: [`Your target is ${target}`] } : null;
   } },
@@ -120,10 +123,10 @@ export const MEASURES = [
   { id: 'bed', group: 'Sleep', title: 'Went to bed', to: 'routine/sleep', better: -1, show: n => clockAt(Math.round(n)), read(d, w) { const a = averageClock(d.sleep, w.end, 'bed', w.days); return a.nights ? { n: a.at, text: clockAt(a.at), detail: [`on average, from ${plural(a.nights, 'night')}`] } : null; } },
   { id: 'up', group: 'Sleep', title: 'Got up', to: 'routine/sleep', better: 0, show: n => clockAt(Math.round(n)), read(d, w) { const a = averageClock(d.sleep, w.end, 'up', w.days); return a.nights ? { n: a.at, text: clockAt(a.at), detail: [`on average, from ${plural(a.nights, 'morning')}`] } : null; } },
   { id: 'sleep', group: 'Sleep', title: 'Time in bed', to: 'routine/sleep', better: 1, show: hours, read(d, w) { const a = averageNights(d.sleep, w.end, w.days); return a.nights ? { n: a.ms, text: hours(a.ms), detail: [`a night, from ${plural(a.nights, 'night')}`] } : null; } },
-  { id: 'learning', group: 'Mind', title: 'Learning', to: 'mind/learning', better: 1, show: n => hm(Math.round(n)), read(d, w) {
+  { id: 'learning', group: 'Mind', title: 'Learning', to: 'mind/learning', better: 1, show: n => hm(Math.round(n)), since: d => earliest(d.focusSessions.filter(s => s.kind === 'learning' && s.minutes)), read(d, w) {
     const x = learning(d.focusSessions, w.end); return x.minutes ? { n: x.minutes, text: hm(x.minutes), detail: [`${plural(x.days, 'day')} of ${LEARNING} minutes or more`] } : null;
   } },
-  { id: 'deep', group: 'Mind', title: 'Deep work', to: 'mind/deep', better: 1, show: count('session'), read(d, w) {
+  { id: 'deep', group: 'Mind', title: 'Deep work', to: 'mind/deep', better: 1, show: count('session'), since: d => earliest(d.focusSessions.filter(s => s.kind === 'deep' && s.minutes)), read(d, w) {
     const x = deepWeek(d.focusSessions, w.end); return x.full || x.minutes ? { n: x.full, text: plural(x.full, 'session'), detail: [`${hm(x.minutes)} in all`, `aim for ${DEEP_WEEK.join(' to ')}`] } : null;
   } },
   { id: 'spending', group: 'Money', title: 'Spending', to: 'money/review', better: 0, show: n => pounds(Math.round(n)), read(d, w) {
@@ -139,10 +142,12 @@ export const scoreboard = (d, monday, today) => MEASURES.map(m => ({ m, ...readi
 export const anything = board => board.some(r => r.n !== null);
 
 // ---- 4 and 12 week trends ----
-// The average of the weeks that have a number, next to the same for the weeks before those.
+// The average of the weeks that have a number, next to the same for the weeks before those. For gym,
+// learning and deep work an empty week counts as zero, but only after the first entry.
 export const SPANS = [4, 12];
 export function trend(m, d, today, weeks) {
-  const last = lastWeek(today), list = Array.from({ length: weeks * 2 }, (_, i) => { const monday = addDays(last, -7 * (weeks * 2 - 1 - i)); return { monday, ...reading(m, d, monday, today) }; });
+  const last = lastWeek(today), since = m.since?.(d), zero = monday => since && addDays(monday, 6) >= since ? { n: 0, text: m.show(0, d) } : null;
+  const list = Array.from({ length: weeks * 2 }, (_, i) => { const monday = addDays(last, -7 * (weeks * 2 - 1 - i)), r = reading(m, d, monday, today); return { monday, ...r, ...(r.n === null && zero(monday)) }; });
   const mean = l => { const g = l.filter(x => x.n !== null); return { weeks: g.length, n: g.length ? g.reduce((t, x) => t + x.n, 0) / g.length : null }; };
   const now = mean(list.slice(weeks)), before = mean(list.slice(0, weeks)), text = x => x.n === null ? null : m.show(x.n, d), way = now.n === null || before.n === null || text(now) === text(before) ? 0 : Math.sign(now.n - before.n);
   return { list: list.slice(weeks), now: { ...now, text: text(now) }, before: { ...before, text: text(before) }, way, good: way * m.better || 0 };

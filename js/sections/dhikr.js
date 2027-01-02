@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef, useLive, useAction, useDraft, useWrites, Page, Card, Button, Field, Area, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
+import { html, useState, useEffect, useRef, useLive, useAction, useDraft, useWrites, Page, Card, Button, Field, Area, Chips, Sheet, Note, ErrorNote, Tick, Icon, Remove } from '../ui/kit.js';
 import { Arabic, Sources, ListEditor, useList } from '../ui/text.js';
 import { db, req } from '../core/db.js';
 import { isDay, formatDay, mondayOf, addDays } from '../core/dates.js';
@@ -8,8 +8,8 @@ import { PRAYERS } from '../logic/day.js';
 import { SETS, getSet, dhikrId, nextItem, doneItems, FRIDAY, SUNNAHS, weekSunnah, LEARN, learned, FAST_KINDS, fastsOwed, current, fastDay } from '../logic/dhikr.js';
 
 const back = { to: 'deen', label: 'Deen' };
-// One-a-day ticks that only add to the score.
-export const tickItem = (day, item, value) => db.update('ticks', `${day}|${item}`, old => ({ ...old, date: day, item, value }));
+// One-a-day ticks that only add to the score. `value` can be worked out from the last one.
+export const tickItem = (day, item, value) => db.update('ticks', `${day}|${item}`, old => ({ ...old, date: day, item, value: typeof value === 'function' ? value(old?.value ?? 0) : value }));
 const tapped = counts => Object.values(counts ?? {}).some(n => n > 0);
 
 // Progress for the day: five circles for after salah, then the other sets.
@@ -111,7 +111,7 @@ function LearnSheet({ log, today, onClose }) {
     });
     await close();
   });
-  const del = useAction(async () => { await db.tx(['knowledgeLog', 'notes'], 'readwrite', async t => { await req(t.objectStore('knowledgeLog').delete(log.id)); await req(t.objectStore('notes').delete(`knowledge|${log.id}`)); }); await close(); });
+  const del = async () => { await db.tx(['knowledgeLog', 'notes'], 'readwrite', async t => { await req(t.objectStore('knowledgeLog').delete(log.id)); await req(t.objectStore('notes').delete(`knowledge|${log.id}`)); }); await close(); };
   if (!f) return null;
   const on = k => e => draft.set({ [k]: e.target.value });
   return html`<${Sheet} title=${log ? 'Edit session' : 'Log a session'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
@@ -119,7 +119,7 @@ function LearnSheet({ log, today, onClose }) {
     <${Field} label="Minutes" inputmode="numeric" value=${f.minutes} onInput=${on('minutes')} />
     <${Area} label="What I learnt" value=${f.learnt} onValue=${v => draft.set({ learnt: v })} /><${Area} label="What I will do (optional)" value=${f.willDo} onValue=${v => draft.set({ willDo: v })} />
     <${Field} label="Day" type="date" max=${today} value=${f.date} onInput=${on('date')} />
-    <${ErrorNote} error=${save.error ?? del.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${log && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Delete</${Button}>`}<p class="muted">Sessions also show in your journal on that day.</p></form></${Sheet}>`;
+    <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${log && html`<${Remove} run=${del} />`}<p class="muted">Sessions also show in your journal on that day.</p></form></${Sheet}>`;
 }
 
 // ---- fasting log ----

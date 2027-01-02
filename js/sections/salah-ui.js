@@ -1,4 +1,4 @@
-import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Card, Button, Chips, Switch, Sheet, Field, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Card, Button, Chips, Switch, Sheet, Field, ErrorNote, Icon, Remove } from '../ui/kit.js';
 import { useNow } from '../ui/day.js';
 import { db, req } from '../core/db.js';
 import { addDays, formatDay } from '../core/dates.js';
@@ -32,7 +32,7 @@ export function StatusPicker({ id, day, today, log, go }) {
     ${broke(log) && html`<${Chips} label="Why was it missed?" value=${log.reason} options=${[...REASONS.map(r => [r, r]), ...(log.reason && !REASONS.includes(log.reason) ? [[log.reason, log.reason]] : [])]} onChange=${v => patch({ reason: v === log.reason ? '' : v })} />
       <div class="pair"><${Button} kind="small" onClick=${() => setWhy(true)}>Other reason</${Button}>${log.status === 'missed' ? html`<a class="btn small" href="#/deen/makeup">Make-up list</a>` : html`<span></span>`}</div>`}
     ${prayed(log) && id !== 'witr' && day === today && html`<a class="btn small" href=${`#/deen/dhikr/${id}`}>Dhikr after ${name}</a>`}
-    ${log && html`<${Button} kind="small" onClick=${() => go(db.delete('salah', key))}>Clear ${name}</${Button}>`}
+    ${log && html`<${Remove} key=${key} kind="small" sure="Tap again to clear it" run=${() => db.delete('salah', key)}>Clear ${name}</${Remove}>`}
     ${why && html`<${ReasonSheet} log=${log} onClose=${() => setWhy(false)} />`}</div>`;
 }
 

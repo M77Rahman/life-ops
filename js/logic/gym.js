@@ -207,5 +207,12 @@ export const restLeft = (r, now) => Math.max(0, new Date(r.startedAt).getTime() 
 // What's on screen: the version you chose, plus anything else you've already logged.
 export const showing = (s, sets) => { const list = s.short ? s.minimum : s.exercises; return [...list, ...(s.short ? s.exercises : s.minimum).filter(e => !list.some(x => x.id === e.id) && sets.some(x => x.exerciseId === e.id && x.done))]; };
 export const isWarm = warm;
-// Is there enough here to count as done? Warm-ups need nothing.
-export const complete = x => warm(x) || x.weight != null && x.reps != null;
+// What's wrong with a set, or null. The tick, Finish and later edits all use this. Warm-ups need nothing.
+// Only the tick asks for reps left: after that you can add them any time.
+export const setProblem = (x, needLeft = false) => warm(x) ? null : x.weight == null ? 'Add the weight. 0 means bodyweight.' : x.weight > 600 ? 'That weight looks wrong. Check it.' : x.reps == null || x.reps % 1 || x.reps > 200 ? 'Add how many reps you did.'
+  : x.failure ? null : x.left == null ? needLeft ? 'Add reps left: how many more you could have done. 0 means none.' : null : x.left % 1 || x.left > 30 ? 'Check the reps left: how many more you could have done. 0 means none.' : null;
+// Has anything been typed? Sets to failure always have 0 left.
+export const started = x => x.weight != null || x.reps != null || !x.failure && x.left != null;
+// An exercise's sets in order, with any you added, and what a logged set is called.
+export const linesOf = (ex, mine) => { const lines = slots(ex); return [...lines, ...mine.filter(x => x.n >= lines.length && x.kind !== 'find').map(x => ({ n: x.n, kind: x.kind, reps: lines.at(-1)?.reps ?? null, want: null, failure: false }))]; };
+export const nameOfSet = (ex, x, mine) => { const all = linesOf(ex, mine), line = all.find(l => l.n === x.n); return x.kind === 'find' ? `Try ${x.n - 99}` : line ? setName(line, all) : 'Set'; };

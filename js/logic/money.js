@@ -57,9 +57,12 @@ export function shop(text) {
 // Your transfer words: your own name, or your investment account. Shorter than 3 letters would match almost anything.
 const squash = s => s.toLowerCase().replace(/\s+/g, ' ').trim();
 export const isOwn = (text, words) => words.some(w => squash(w).length >= 3 && squash(text).includes(squash(w)));
+// A line from your savings or a pocket, in the same file as your main account (see readRows), is your own money
+// moving, except interest, and what a pocket pays straight to someone else. So it's never spending or income.
+export const aside = r => !!r.product && !/\binterest\b/i.test(r.text), ownMove = r => aside(r) && !(/pocket/i.test(r.product) && r.amount < 0);
 export const sameKey = t => `${t.amount < 0 ? 'out' : 'in'}|${shop(t.from?.text ?? t.text)}`;
 
-// ---- transfers between two of your accounts ----
+// ---- transfers between two of your accounts, or two parts of one: `from.product` is savings in the same file ----
 // The same amount out of one and into another within 3 days might be a transfer, or a coffee and a
 // friend paying you back. It's only paired by itself when a line has a transfer word (planImport).
 // Otherwise both keep counting, and Sort asks. Saying no is kept as `notPair` on the line out.
@@ -69,12 +72,12 @@ export const canPair = t => !!t.from && counted(t) && !t.pair && (t.kind === 'tr
 export function possiblePairs(txs) {
   const into = new Map(), found = [], used = new Set(), out = [];
   for (const t of txs) if (canPair(t)) { if (t.amount < 0) out.push(t); else into.set(t.amount, [...(into.get(t.amount) ?? []), t]); }
-  for (const a of out) for (const b of into.get(-a.amount) ?? []) { const gap = Math.abs(daysBetween(a.date, b.date)); if (a.accountId !== b.accountId && gap <= PAIR_DAYS && !(a.kind === 'transfer' && b.kind === 'transfer') && !a.notPair?.includes(b.id)) found.push({ out: a, in: b, gap }); }
+  for (const a of out) for (const b of into.get(-a.amount) ?? []) { const gap = Math.abs(daysBetween(a.date, b.date)); if ((a.accountId !== b.accountId || (a.from.product ?? '') !== (b.from.product ?? '')) && gap <= PAIR_DAYS && !(a.kind === 'transfer' && b.kind === 'transfer') && !a.notPair?.includes(b.id)) found.push({ out: a, in: b, gap }); }
   return found.sort((x, y) => x.gap - y.gap || y.out.date.localeCompare(x.out.date) || x.out.id.localeCompare(y.out.id) || x.in.id.localeCompare(y.in.id)).filter(p => !used.has(p.out.id) && !used.has(p.in.id) && used.add(p.out.id) && used.add(p.in.id));
 }
 // What's left of a pair when its other side is deleted, undone or turns out to be something else. It only
 // stays a transfer if that's true without the pair. If not it counts again, and goes back to Sort.
-export const unpair = (t, words) => (t.sorted && !t.pairOnly) || isOwn(t.from?.text ?? t.text, words) ? { ...t, pair: null, pairOnly: false } : { ...t, pair: null, pairOnly: false, kind: t.amount < 0 ? 'spend' : 'income', categoryId: null, sorted: false, auto: false };
+export const unpair = (t, words) => (t.sorted && !t.pairOnly) || isOwn(t.from?.text ?? t.text, words) || (t.from && ownMove(t.from)) ? { ...t, pair: null, pairOnly: false } : { ...t, pair: null, pairOnly: false, kind: t.amount < 0 ? 'spend' : 'income', categoryId: null, sorted: false, auto: false };
 
 // ---- budgets: { id: 'month|category', month, categoryId, amount }. Each lasts until you change it. ----
 export function budgetsFor(budgets, month) {
@@ -103,6 +106,10 @@ export function unpaid(bills, txs, to) {
   const paid = paidSet(txs);
   return bills.flatMap(bill => dueDates(bill, to).filter(due => !paid.has(`${bill.id}|${due}`)).map(due => ({ bill, due }))).sort((a, b) => a.due.localeCompare(b.due) || a.bill.name.localeCompare(b.bill.name));
 }
+// A bill that was first due in the past: the ones already late, and the same bill from the next one on. A
+// weekly one starts on a new day. The others keep their start, so the 31st stays the 31st.
+export const lateFrom = (bill, txs, today) => bill.every === 'once' ? [] : unpaid([bill], txs, addDays(today, -1)).map(u => u.due);
+export const fromNext = (bill, txs, today) => bill.every === 'week' ? { ...bill, start: addDays(bill.start, Math.max(0, Math.ceil(daysBetween(bill.start, today) / 7)) * 7) } : { ...bill, skipped: [...new Set([...(bill.skipped ?? []), ...lateFrom(bill, txs, today)])] };
 // Late, or due within 3 days.
 export const billsDue = (bills, txs, today) => unpaid(bills, txs, addDays(today, WARN));
 export const nextDue = (bill, txs, today) => unpaid([bill], txs, addDays(today, 800))[0]?.due ?? null;
@@ -124,6 +131,10 @@ export function potNow(pot, { potBalances, investments }) {
   const b = last(pot.kind === 'investment' ? investments : potBalances, pot.id);
   return { ...pot, amount: (pot.kind === 'investment' ? b?.value : b?.amount) ?? 0, paidIn: b?.paidIn ?? null, date: b?.date ?? null };
 }
+
+// A line sorted to a car you've since deleted isn't the car's cost any more: it counts again and goes back to Sort.
+export const backToSort = t => ({ ...t, kind: t.amount < 0 ? 'spend' : 'income', categoryId: null, carId: null, carPart: null, sorted: false, auto: false });
+export const homeless = (txs, cars) => txs.map(t => t.kind === 'car' && !cars.some(c => c.id === t.carId) ? backToSort(t) : t);
 
 // ---- cars: { id, name, boughtOn, price, soldOn, sale, partners: [{ id, name, paidIn, percent }] } ----
 // carEntries: { carId, date, kind: 'cost', what, amount } and { carId, date, kind: 'paid', partnerId, amount }.

@@ -1,4 +1,4 @@
-import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Chips, Sheet, Note, ErrorNote, Tick, Icon, Remove } from '../ui/kit.js';
 import { useDay, useNow } from '../ui/day.js';
 import { ListEditor, useList } from '../ui/text.js';
 import { db } from '../core/db.js';
@@ -52,20 +52,22 @@ function SleepCard() {
 // Sets a day from a template, or clears it. The Sunday review uses these too.
 export const setDay = async (day, t) => { await db.update('dayPlans', day, old => ({ ...old, ...fromTemplate(t), date: day })); await db.delete('meta', `draft.blocks.${day}`); };
 export const clearDay = async day => { await db.delete('dayPlans', day); await db.delete('meta', `draft.blocks.${day}`); };
-// One tap sets tomorrow from a template. It asks first only if that would lose blocks
-// you changed by hand.
+// What a template would wipe on that day: blocks you changed by hand, or changes you haven't saved yet.
+export const wouldLose = async (day, plan, templates, whose = 'that day’s') => await db.get('meta', `draft.blocks.${day}`) ? `started changing ${whose} blocks and haven’t saved them` : changedByHand(plan, templates) ? `changed ${whose} blocks yourself` : null;
+// One tap sets tomorrow from a template. It asks first only if that would lose something.
 export function Tomorrow({ today }) {
   const day = addDays(today, 1), data = useDayPlan(day), times = useTimes(), { settings } = useStore(prayer), [ask, setAsk] = useState(null);
   const set = useAction(async t => { await setDay(day, t); setAsk(null); });
+  const tap = useAction(async t => { const why = await wouldLose(day, data.plan, data.templates, 'tomorrow’s'); if (why) setAsk({ t, why }); else await set.run(t); });
   if (!data || !times) return null;
-  const { plan, templates } = data, w = wake(day, plan, times, settings), tap = t => changedByHand(plan, templates) ? setAsk(t) : set.run(t);
+  const { plan, templates } = data, w = wake(day, plan, times, settings);
   return html`<${Card}><div class="between"><h2>Tomorrow</h2><small>${formatDay(day, { weekday: 'long', day: 'numeric', month: 'short' })}</small></div>
-    ${templates.length ? html`<div class="chips" role="group" aria-label="Set tomorrow">${templates.map(t => html`<button type="button" key=${t.id} aria-pressed=${plan?.templateId === t.id ? 'true' : 'false'} onClick=${() => tap(t)}>${t.name}</button>`)}</div>`
+    ${templates.length ? html`<div class="chips" role="group" aria-label="Set tomorrow">${templates.map(t => html`<button type="button" key=${t.id} aria-pressed=${plan?.templateId === t.id ? 'true' : 'false'} onClick=${() => tap.run(t)}>${t.name}</button>`)}</div>`
       : html`<p class="muted">Make a template for each kind of day, like a work shift or a day off. Then tomorrow takes one tap.</p><a class="btn main" href="#/routine/template/new">Add a template</a>`}
-    ${ask && html`<${Note} tone="warn" title=${`Use ${ask.name}?`} actions=${html`<${Button} kind="small main" busy=${set.busy} onClick=${() => set.run(ask)}>Replace</${Button}><${Button} kind="small" onClick=${() => setAsk(null)}>Keep mine</${Button}>`}>You’ve changed tomorrow’s blocks yourself. This replaces them.</${Note}>`}
+    ${ask && html`<${Note} tone="warn" title=${`Use ${ask.t.name}?`} actions=${html`<${Button} kind="small main" busy=${set.busy} onClick=${() => set.run(ask.t)}>Replace</${Button}><${Button} kind="small" onClick=${() => setAsk(null)}>Keep mine</${Button}>`}>You’ve ${ask.why}. This replaces them.</${Note}>`}
     <p><b>${wakeText(w)}</b></p><p class="muted">${wakeWhy(w, times, plan?.templateName || 'Tomorrow')}</p>
     ${!onLondonTime() && html`<p class="muted">Your phone isn’t on UK time. Sunrise and Fajr here are for London.</p>`}
-    ${plan?.blocks.length > 0 && html`<a class="link" href=${`#/today/blocks/${day}`}>${plural(plan.blocks.length, 'block')}. Change them</a>`}<${ErrorNote} error=${set.error} /></${Card}>`;
+    ${plan?.blocks.length > 0 && html`<a class="link" href=${`#/today/blocks/${day}`}>${plural(plan.blocks.length, 'block')}. Change them</a>`}<${ErrorNote} error=${set.error ?? tap.error} /></${Card}>`;
 }
 
 // ---- night checklist ----
@@ -131,12 +133,11 @@ function SleepSheet({ date, row, onClose }) {
     if (next.bed && next.up && !inBed(next)) throw new UserError('You can’t get up before you went to bed. Check the two times.');
     await db.update('sleep', date, old => ({ ...old, date, ...next })); await close();
   });
-  const del = useAction(async () => { await db.delete('sleep', date); await close(); });
   if (!f) return null;
   return html`<${Sheet} title=${`Night to ${formatDay(date, { weekday: 'long', day: 'numeric', month: 'short' })}`} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <div class="pair"><${Field} label="Going to sleep" type="time" value=${f.bed} onInput=${e => draft.set({ bed: e.target.value })} /><${Field} label="Got up" type="time" value=${f.up} onInput=${e => draft.set({ up: e.target.value })} /></div>
-    <p class="muted">A bedtime from noon on counts as the evening before.</p><${ErrorNote} error=${save.error ?? del.error} />
-    <${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${row && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Clear this night</${Button}>`}</form></${Sheet}>`;
+    <p class="muted">A bedtime from noon on counts as the evening before.</p><${ErrorNote} error=${save.error} />
+    <${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${row && html`<${Remove} sure="Tap again to clear it" run=${async () => { await db.delete('sleep', date); await close(); }}>Clear this night</${Remove}>`}</form></${Sheet}>`;
 }
 
 // ---- templates ----

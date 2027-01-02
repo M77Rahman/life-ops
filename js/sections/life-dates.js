@@ -1,4 +1,4 @@
-import { html, useState, useAction, useDraft, useWrites, Card, Button, Field, Area, Chips, Switch, Sheet, ErrorNote } from '../ui/kit.js';
+import { html, useState, useAction, useDraft, useWrites, Card, Button, Field, Area, Chips, Switch, Sheet, ErrorNote, Remove } from '../ui/kit.js';
 import { db } from '../core/db.js';
 import { addDays, daysBetween, isDay, formatDay } from '../core/dates.js';
 import { UserError, uid } from '../core/util.js';
@@ -6,7 +6,6 @@ import { countdown } from '../logic/day.js';
 import { KINDS, AHEAD, everything, once, isDoc, everyYear, fullDay } from '../logic/life.js';
 import { OCCASIONS, HIJRI_SOURCES } from '../logic/hijri.js';
 import { dayText } from './life-ui.js';
-import { Remove } from './money-ui.js';
 
 // A row for anything with a day. Your own dates and estimates open a form here; the rest have a page.
 const opens = x => x.type === 'date' || x.type === 'passport' || x.type === 'visa' || (x.type === 'islamic' && x.item.by !== 'deen');

@@ -1,4 +1,4 @@
-import { html, useState, useLive, useAction, useDraft, useRef, Card, Button, Field, Chips, Sheet, Note, ErrorNote } from '../ui/kit.js';
+import { html, useState, useLive, useAction, useDraft, Card, Button, Field, Chips, Sheet, Note, ErrorNote } from '../ui/kit.js';
 import { useDay, useNow } from '../ui/day.js';
 import { db } from '../core/db.js';
 import { isTime } from '../core/dates.js';
@@ -62,21 +62,22 @@ function BlockEditor({ day, today, saved, templates }) {
       <${ErrorNote} error=${save.error} />
       <${Button} type="submit" kind="main" busy=${save.busy}>Save blocks</${Button}>
       ${f.blocks.length > 0 && html`<${Button} onClick=${() => setNaming(true)}>Save as a template too</${Button}>`}</form>
-    ${naming && html`<${TemplateSheet} check=${check} templates=${templates} suggest=${f.templateName} onClose=${() => setNaming(false)} onSaved=${t => { draft.set({ templateId: t.id, templateName: t.name, ...timesOf(t) }); setNaming(false); }} />`}`;
+    ${naming && html`<${TemplateSheet} day=${day} check=${check} templates=${templates} suggest=${f.templateName} onClose=${() => setNaming(false)} onSaved=${t => { draft.set({ templateId: t.id, templateName: t.name, ...timesOf(t) }); setNaming(false); }} />`}`;
 }
 const plusHour = t => `${String((Number(t.slice(0, 2)) + 1) % 24).padStart(2, '0')}${t.slice(2)}`;
 
-function TemplateSheet({ check, templates, suggest, onClose, onSaved }) {
-  const [name, setName] = useState(suggest), [kind, setKind] = useState('work'), id = useRef(uid()).current;
+function TemplateSheet({ day, check, templates, suggest, onClose, onSaved }) {
+  const draft = useDraft(`saveas.${day}`, { id: uid(), name: suggest, kind: 'work' }), { id, name = '', kind } = draft.form ?? {};
   const same = templates.find(t => t.name.trim().toLowerCase() === name.trim().toLowerCase());
   const save = useAction(async () => {
     if (!name.trim()) throw new UserError('Give the template a name.');
     const blocks = check().map(({ id, ...b }) => b);
-    onSaved(await db.update('templates', same?.id ?? id, old => ({ kind, ...old, name: name.trim(), blocks })));
+    const t = await db.update('templates', same?.id ?? id, old => ({ kind, ...old, name: name.trim(), blocks })); await draft.clear(); onSaved(t);
   });
-  return html`<${Sheet} title="Save as a template" dirty=${name !== suggest || kind !== 'work'} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
-    <${Field} label="Template name" maxlength="200" value=${name} onInput=${e => setName(e.target.value)} />
+  if (!draft.form) return null;
+  return html`<${Sheet} title="Save as a template" draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
+    <${Field} label="Template name" maxlength="200" value=${name} onInput=${e => draft.set({ name: e.target.value })} />
     ${same ? html`<p class="muted">You already have “${same.name}”. Saving replaces its blocks. Days already planned stay as they are.</p>`
-      : html`<${Chips} label="Kind of day" value=${kind} options=${KINDS} onChange=${setKind} />`}
+      : html`<${Chips} label="Kind of day" value=${kind} options=${KINDS} onChange=${v => draft.set({ kind: v })} />`}
     <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>${same ? 'Replace template' : 'Save template'}</${Button}></form></${Sheet}>`;
 }

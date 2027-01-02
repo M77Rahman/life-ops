@@ -12,7 +12,7 @@ import { one, waist } from '../logic/body.js';
 import { AREAS, ENOUGH, GROUPS, MEASURES, MOST, RESULTS, SPANS, STORES, SYSTEM, WINDOW, anything, areaName, canReview, changeId, changesFor, freeChange, gather, lastWeek, patterns, reviewDue, reviewId, sameWeakness, scoreboard, streaks, titleOf, trend, weekAt, weekName, weeksOnly } from '../logic/review.js';
 import { saveNoted } from './decisions.js';
 import { Form } from './money-ui.js';
-import { clearDay, setDay } from './routine.js';
+import { clearDay, setDay, wouldLose } from './routine.js';
 
 const home = { to: 'review', label: 'Sunday review' }, short = { day: 'numeric', month: 'short' }, long = { weekday: 'long', day: 'numeric', month: 'long' };
 const upper = s => s && s[0].toUpperCase() + s.slice(1), lines = l => l.filter(Boolean).join('\n');
@@ -121,11 +121,11 @@ function Shifts({ monday, today }) {
   const d = useLive(async () => { const [plans, templates] = await Promise.all([db.between('dayPlans', monday, addDays(monday, 6)), db.all('templates')]); return { plans: new Map(plans.map(p => [p.date, p])), templates: templates.sort((a, b) => a.name.localeCompare(b.name)) }; }, ['dayPlans', 'templates'], [monday]), [ask, setAsk] = useState(null);
   const { go, error } = useWrites(), set = (day, t) => go((t ? setDay(day, t) : clearDay(day)).then(() => setAsk(null)));
   if (!d) return null;
-  const pick = (day, id) => { const t = d.templates.find(t => t.id === id) ?? null, plan = d.plans.get(day); if (id === 'own') return; if (changedByHand(plan, d.templates)) setAsk({ day, t }); else set(day, t); };
+  const pick = (day, id) => { const t = d.templates.find(t => t.id === id) ?? null, plan = d.plans.get(day); if (id === 'own') return; go(wouldLose(day, plan, d.templates).then(why => why ? setAsk({ day, t, why }) : set(day, t))); };
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter(x => x >= today);
   return html`<${Card}><h2>Next week’s shifts</h2>${d.templates.length ? html`<div>${days.map(day => { const plan = d.plans.get(day), known = d.templates.some(t => t.id === plan?.templateId), value = known ? plan.templateId : plan ? 'own' : ''; return html`<div key=${day}><label class="row shift"><span class="row-text"><b>${formatDay(day, { weekday: 'long' })}</b><small>${formatDay(day, short)}${known && changedByHand(plan, d.templates) ? ', changed by you' : ''}</small></span>
         <select value=${value} onChange=${e => { pick(day, e.target.value); e.target.value = value; }}>${[['', 'Not set'], ...(plan && !known ? [['own', plan.templateName || 'Your own']] : []), ...d.templates.map(t => [t.id, t.name])].map(([v, t]) => html`<option value=${v} selected=${v === value}>${t}</option>`)}</select></label>
-      ${ask?.day === day && html`<${Note} tone="warn" title=${ask.t ? `Use ${ask.t.name}?` : 'Clear this day?'} actions=${html`<${Button} kind="small main" onClick=${() => set(day, ask.t)}>${ask.t ? 'Replace' : 'Clear'}</${Button}><${Button} kind="small" onClick=${() => setAsk(null)}>Keep mine</${Button}>`}>You’ve changed that day’s blocks yourself. This ${ask.t ? 'replaces' : 'removes'} them.</${Note}>`}</div>`; })}</div>`
+      ${ask?.day === day && html`<${Note} tone="warn" title=${ask.t ? `Use ${ask.t.name}?` : 'Clear this day?'} actions=${html`<${Button} kind="small main" onClick=${() => set(day, ask.t)}>${ask.t ? 'Replace' : 'Clear'}</${Button}><${Button} kind="small" onClick=${() => setAsk(null)}>Keep mine</${Button}>`}>You’ve ${ask.why}. This ${ask.t ? 'replaces' : 'removes'} them.</${Note}>`}</div>`; })}</div>`
     : html`<p class="muted">Make a template for each kind of day first, like a work shift or a day off.</p><a class="btn" href="#/routine/template/new">Add a template</a>`}<${ErrorNote} error=${error} /></${Card}>`;
 }
 
@@ -151,7 +151,7 @@ const LATER = { bed: ['Later than', 'Earlier than'], up: ['Later than', 'Earlier
 const words = (m, t, n) => LATER[m.id] && t.way ? `${LATER[m.id][t.way > 0 ? 0 : 1]} ${t.before.text}` : compare(t, n);
 function Trends({ d, today }) {
   const [n, picker] = useSpan(), all = useMemo(() => MEASURES.map(m => [m, trend(m, d, today, n)]), [d, today, n]), some = all.filter(([, t]) => t.now.text !== null), none = all.filter(([, t]) => t.now.text === null);
-  return html`${picker}<p class="muted">The average week, next to the ${n} weeks before. Weeks with nothing logged are left out, never counted as zero.</p>
+  return html`${picker}<p class="muted">The average week, next to the ${n} weeks before. Weeks with nothing logged are left out. For gym, learning and deep work they count as zero, from your first one on.</p>
     ${GROUPS.map(g => [g, some.filter(([m]) => m.group === g)]).filter(([, l]) => l.length).map(([g, l]) => html`<${Card} class="rows board" key=${g}><h2 class="row-title">${g}</h2>${l.map(([m, t]) => html`<a class="row" key=${m.id} href=${`#/review/trends/${m.id}`}><span class="row-text"><b>${titleOf(m, d, today)}</b><small class=${tone(t)}>${words(m, t, n)}</small>${t.now.weeks < n && html`<small>From ${t.now.weeks} of ${n} weeks</small>`}</span><${Spark} values=${t.list.map(w => w.n)} /><span class="score">${t.now.text}</span></a>`)}</${Card}>`)}
     ${none.length > 0 && html`<${Card}><h2>No data yet</h2><p class="muted">${none.map(([m]) => titleOf(m, d, today)).join(', ')}.</p></${Card}>`}`;
 }

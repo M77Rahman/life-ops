@@ -52,7 +52,7 @@ function Day({ day, today }) {
     <${BlockList} plan=${plan} day=${day} now=${now} />
     ${now && html`<${ComingUp} day=${day} /><${Extra} tasks=${tasks ?? []} day=${day} onOpen=${setOpen} />`}
     <${JournalLink} day=${day} now=${now} />
-    ${open !== undefined && html`<${TaskSheet} key=${open?.id ?? 'new'} task=${open} today=${day} areas=${areas} onClose=${() => setOpen(undefined)} />`}
+    ${open !== undefined && html`<${TaskSheet} key=${open?.id ?? 'new'} task=${open} today=${today} areas=${areas} onClose=${() => setOpen(undefined)} />`}
   </${Page}>`;
 }
 

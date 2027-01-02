@@ -191,12 +191,20 @@ const plainName = r => (r.title ?? r.name ?? '').trim().toLowerCase();
 // same     already matches                        -> nothing to do
 // changed  yours differs from the file            -> yours kept unless you choose
 // similar  one you made has the same name         -> left out unless you choose
+//          (two in the same file can share a name: both are added)
 // deleted  imported before, then you deleted it   -> left out unless you choose
-function statusOf(entry, mine, all, imported) {
+function statusOf(entry, mine, yours, imported) {
   if (mine) return sameFields(mine, entry.record) ? 'same' : 'changed';
   if (imported) return 'deleted';
   const n = plainName(entry.record);
-  return n && all.some(r => plainName(r) === n && (!entry.record.date || r.date === entry.record.date)) ? 'similar' : 'new';
+  return n && yours.some(r => plainName(r) === n && (!entry.record.date || r.date === entry.record.date)) ? 'similar' : 'new';
+}
+
+// What was on the phone that isn't in this file, by store.
+async function yoursIn(t, entries) {
+  const out = {};
+  for (const s of new Set(entries.map(e => e.store))) { const file = new Set(entries.filter(e => e.store === s).map(e => e.record.id)); out[s] = (await req(t.objectStore(s).getAll())).filter(r => !file.has(r.id)); }
+  return out;
 }
 
 export async function planImport({ entries, warnings }, database = db) {
@@ -204,12 +212,12 @@ export async function planImport({ entries, warnings }, database = db) {
   return database.tx(stores, 'readonly', async t => {
     const all = {};
     await Promise.all(stores.map(async s => { all[s] = await req(t.objectStore(s).getAll()); }));
-    const log = new Set(all.setupItems.map(r => r.id));
+    const log = new Set(all.setupItems.map(r => r.id)), yours = await yoursIn(t, entries);
     return {
       warnings,
       items: entries.map(e => {
         const mine = all[e.store].find(r => r.id === e.record.id) ?? null;
-        return { ...e, key: key(e), mine, status: statusOf(e, mine, all[e.store], log.has(key(e))) };
+        return { ...e, key: key(e), mine, status: statusOf(e, mine, yours[e.store], log.has(key(e))) };
       }),
     };
   });
@@ -220,12 +228,12 @@ export async function planImport({ entries, warnings }, database = db) {
 export async function applyImport(plan, useFile = new Set(), database = db) {
   const stores = [...new Set([...plan.items.map(e => e.store), 'setupItems'])];
   return database.tx(stores, 'readwrite', async t => {
-    const done = { added: 0, replaced: 0, kept: 0, same: 0 }, now = new Date().toISOString();
+    const done = { added: 0, replaced: 0, kept: 0, same: 0 }, now = new Date().toISOString(), yours = await yoursIn(t, plan.items);
     for (const e of plan.items) {
       const os = t.objectStore(e.store), log = t.objectStore('setupItems');
       const mine = await req(os.get(e.record.id)) ?? null;
       const imported = !!await req(log.get(e.key));
-      const status = statusOf(e, mine, mine ? [] : await req(os.getAll()), imported);
+      const status = statusOf(e, mine, yours[e.store], imported);
       const chosen = useFile.has(e.key) && status === e.status && sameValue(mine, e.mine);
       if (status === 'same') { done.same++; log.put({ id: e.key, importedAt: now }); continue; }
       if (status !== 'new' && !chosen) { done.kept++; continue; }

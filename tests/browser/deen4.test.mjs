@@ -122,7 +122,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await go('deen/knowledge', 'Knowledge'); await d.see('0 of 3'); const log = async (topic, min, date) => { await d.tap('Log a session'); await d.type('What you studied', topic); await d.type('Minutes', min); await d.type('What I learnt', 'Fake lesson'); await d.type('What I will do (optional)', 'Fake plan'); await d.type('Day', date); await inSheet('Save'); await closed(); };
     await d.tap('Log a session'); await inSheet('Save'); await d.see('Write what you studied'); await d.type('What you studied', 'x'); await inSheet('Save'); await d.see('one thing you learnt'); await inSheet('Close'); await inSheet('Discard'); await closed();
     await log('Fake book', '25', today); await log('Fake talk', '10', today); await d.see('1 of 3'); await starts('Fake talk'); await d.type('Minutes', '20'); await inSheet('Save'); await closed(); await d.see('2 of 3');
-    await open('journal'); await d.see('Will do: Fake plan'); await go('deen/knowledge', 'Knowledge'); await starts('Fake talk'); await inSheet('Delete'); await closed(); await d.see('1 of 3'); await d.waitFor(async () => { const { db } = await import('./js/core/db.js'); return (await db.all('notes')).length === 1; });
+    await open('journal'); await d.see('Will do: Fake plan'); await go('deen/knowledge', 'Knowledge'); await starts('Fake talk'); await inSheet('Delete'); await inSheet('Tap again to delete'); await closed(); await d.see('1 of 3'); await d.waitFor(async () => { const { db } = await import('./js/core/db.js'); return (await db.all('notes')).length === 1; });
     await go('deen/hifz/teacher', 'Teacher log'); await d.see('Nothing logged this week'); await d.tap('Log a lesson'); await inSheet('Save'); await d.see('Write what your teacher heard'); await d.type('What your teacher heard', 'Fake pages'); await inSheet('Save'); await closed(); await d.see('Logged this week'); await d.see('Fake pages');
   });
 
@@ -140,7 +140,7 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
     await d.see('Day 4 of 30'); await d.see('60 of 600 pages'); await d.see('20 pages a day'); // 540 left over 27 days
     await d.tap('Fasted'); await d.see('1 fasted, 0 missed'); await d.tap('8 rak’ahs'); await has('ticks', `${today}|taraweeh`, r => r?.value === 8); await d.press('2 rak’ahs more', 3); await has('ticks', `${today}|taraweeh`, r => r?.value > 8); await d.tap('20 rak’ahs'); await d.see('1 night of taraweeh'); await d.press('Sadaqah'); await d.see('Sadaqah on 1 day');
     await d.run(() => [...document.querySelectorAll('.pages a')][1].click()); await d.tap('Missed'); await d.tap('Unwell'); await d.see('1 fasted, 1 missed'); await has('fasts', await day(d, -2), r => r?.status === 'missed' && r.reason === 'Unwell'); await d.see('1 fast to make up');
-    await open('deen'); await d.see('Ramadan, day 4'); await d.see('Taraweeh 1'); await d.see('Fast 1'); await d.tap('Clear fast'); await has('fasts', today, r => !r);
+    await open('deen'); await d.see('Ramadan, day 4'); await d.see('Taraweeh 1'); await d.see('Fast 1'); await d.tap('Clear fast'); await d.tap('Tap again to clear it'); await has('fasts', today, r => !r);
     await open(`deen/${await day(d, -4)}`); await d.see('Ramadan starts tomorrow'); await d.see('The first is tonight'); assert.ok(!(await d.text()).includes('Fasted'));
   });
 

@@ -1,8 +1,8 @@
-import { html, useState, useEffect, useAction, useLive, useTyping, Page, Card, Button, LinkRow, InfoRow, Field, Choice, Note, ErrorNote } from '../ui/kit.js';
+import { html, useState, useEffect, useAction, useDraft, useLive, Page, Card, Button, LinkRow, InfoRow, Field, Choice, Note, ErrorNote } from '../ui/kit.js';
 import { Locked, LockSettings } from '../ui/locked.js';
 import { BackupPage } from './backup.js';
 import { SetupPage } from './setup-file.js';
-import { db } from '../core/db.js';
+import { db, req } from '../core/db.js';
 import { SECTIONS as DATA } from '../core/schema.js';
 import { checkStorage } from '../core/storage.js';
 import { updates } from '../core/updates.js';
@@ -24,7 +24,7 @@ export function Settings({ page }) {
     <${Card} class="rows">
       <${LinkRow} to="settings/backup" icon="save" title="Backup and restore" />
       <${LinkRow} to="settings/setup" icon="file" title="Setup file" detail="Import your private dates, targets, habits, templates and gym plan" />
-      <${LinkRow} to="settings/lock" icon="lock" title="Passcode" detail="Locks Money, Journal and reflections" />
+      <${LinkRow} to="settings/lock" icon="lock" title="Passcode" detail="Locks Money, Journal and what’s private" />
     </${Card}>
     <${Card} class="rows">
       <${LinkRow} to="settings/about" icon="person" title="About you" />
@@ -34,30 +34,28 @@ export function Settings({ page }) {
   </${Page}>`;
 }
 
+const ABOUT = { dob: 'profile.dateOfBirth', height: 'profile.heightCm' };
 function AboutYou() {
-  const saved = useLive(async () => ({
-    dob: (await db.get('settings', 'profile.dateOfBirth'))?.value ?? '',
-    height: String((await db.get('settings', 'profile.heightCm'))?.value ?? ''),
-  }), ['settings']);
-  const [dob, setDob] = useState(null), [height, setHeight] = useState(null), [ok, setOk] = useState(false);
-  const d = dob ?? saved?.dob ?? '', h = height ?? saved?.height ?? '';
-  const changed = !!saved && (d !== saved.dob || h !== saved.height);
-  useTyping(changed);
+  const saved = useLive(async () => ({ dob: (await db.get('settings', ABOUT.dob))?.value ?? '', height: String((await db.get('settings', ABOUT.height))?.value ?? '') }), ['settings']);
+  return saved && html`<${About} saved=${saved} />`;
+}
+function About({ saved }) {
+  const draft = useDraft('about', saved), f = draft.form, [ok, setOk] = useState(false), set = patch => { setOk(false); draft.set(patch); };
   const save = useAction(async () => {
-    const cm = Number(h);
-    if (d && (!isDay(d) || d > localDay())) throw new UserError('Choose a real date of birth in the past.');
-    if (h && !(cm >= 100 && cm <= 250)) throw new UserError('Height should be between 100 and 250 cm.');
-    for (const [id, value] of [['profile.dateOfBirth', d], ['profile.heightCm', h && cm]]) {
-      if (value) await db.put('settings', { id, value }); else await db.delete('settings', id);
-    }
-    setDob(null); setHeight(null); setOk(true);
+    const { dob } = f, cm = f.height.trim() && Number(f.height);
+    if (dob && (!isDay(dob) || dob > localDay())) throw new UserError('Choose a real date of birth in the past.');
+    if (cm !== '' && !(cm >= 100 && cm <= 250)) throw new UserError('Height should be between 100 and 250 cm.');
+    await db.tx('settings', 'readwrite', async t => { for (const [id, value] of [[ABOUT.dob, dob], [ABOUT.height, cm]]) { if (value) await db.change(t, 'settings', id, old => ({ id, ...old, value })); else await req(t.objectStore('settings').delete(id)); } });
+    await draft.again({ dob, height: String(cm) }); setOk(true);
   });
-  return html`<form onSubmit=${e => { e.preventDefault(); save.run(); }}><${Card}>
+  if (!f) return null;
+  return html`${draft.restored && draft.dirty && html`<${Note} actions=${html`<${Button} kind="small" onClick=${() => draft.clear()}>Discard changes</${Button}>`}>Picked up where you left off. These changes aren’t saved yet.</${Note}>`}
+  <form onSubmit=${e => { e.preventDefault(); save.run(); }}><${Card}>
     <p class="muted">Used for your calorie targets in Body. It stays on this phone.</p>
-    <${Field} label="Date of birth" type="date" value=${d} onInput=${e => { setDob(e.target.value); setOk(false); }} />
-    <${Field} label="Height (cm)" inputmode="decimal" value=${h} onInput=${e => { setHeight(e.target.value); setOk(false); }} />
+    <${Field} label="Date of birth" type="date" value=${f.dob} onInput=${e => set({ dob: e.target.value })} />
+    <${Field} label="Height (cm)" inputmode="decimal" value=${f.height} onInput=${e => set({ height: e.target.value })} />
     <${ErrorNote} error=${save.error} />
-    <${Button} type="submit" kind="main" busy=${save.busy} disabled=${!changed}>${ok && !changed ? 'Saved' : 'Save'}</${Button}>
+    <${Button} type="submit" kind="main" busy=${save.busy} disabled=${!draft.dirty}>${ok && !draft.dirty ? 'Saved' : 'Save'}</${Button}>
   </${Card}></form>`;
 }
 

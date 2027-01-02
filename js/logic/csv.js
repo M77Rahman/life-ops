@@ -1,6 +1,6 @@
 import { isDay, daysBetween } from '../core/dates.js';
 import { UserError } from '../core/util.js';
-import { MAX, sameKey, counted, dueDates, isOwn, canPair, PAIR_DAYS } from './money.js';
+import { MAX, sameKey, counted, dueDates, isOwn, aside, ownMove, canPair, PAIR_DAYS } from './money.js';
 
 // ---- reading the file ----
 // Copes with quotes, commas and line breaks inside quotes, and ; or tab between columns.
@@ -59,12 +59,12 @@ export function bankPence(text) {
   return n > MAX ? null : minus && n ? -n : n;
 }
 
-// ---- matching columns. map: { date, text, style: 'one' | 'two', amount, flip, out, in, balance, fee, state, currency } ----
+// ---- matching columns. map: { date, text, style: 'one' | 'two', amount, flip, out, in, balance, fee, state, currency, product } ----
 // Each is a column number, or null. Guesses come from the column names and are always shown to you first.
 const WORDS = {
   date: [/(transaction|started|posting|booking).*date/, /date/], text: [/description|details|narrative|merchant|payee/, /reference|name|memo/],
   out: [/debit|paid out|money out|withdraw|payments? out/], in: [/credit|paid in|money in|deposit|receipts?/], amount: [/^amount/, /amount|^value/],
-  balance: [/balance/], fee: [/^fees?\b/], state: [/^(state|status)$/], currency: [/^currency/],
+  balance: [/balance/], fee: [/^fees?\b/], state: [/^(state|status)$/], currency: [/^currency/], product: [/^product$/],
 };
 export function guess(headers) {
   const names = headers.map(h => h.toLowerCase()), used = new Set(), map = {};
@@ -81,9 +81,15 @@ export function mapProblem(map) {
   return new Set(cols).size < cols.length ? 'Two of these use the same column. Choose a different one for each.' : null;
 }
 
-// Each line as { line, date, amount, text, balance }, and what was left out and why.
+// One file can hold more than one of your accounts: Revolut puts savings and pockets in with the main one,
+// named in a column called Product. Any other bank's "product" is only the name of its card.
+const SIDE = /saving|pocket|vault|deposit|invest/i;
+// Each line as { line, date, amount, text, balance }, and what was left out and why. A line that isn't from
+// the main account also has its `product`, and then every line has its `time`, which shows which two lines
+// are the same move. A layout remembered before `product` was read still gets it from the column's name.
 export function readRows(table, map) {
-  const rows = [], left = { pending: 0, failed: 0, currency: 0, zero: 0 }, problems = [];
+  const rows = [], left = { pending: 0, failed: 0, currency: 0, zero: 0 }, problems = [], col = map.product === undefined ? guess(table.headers).product : map.product;
+  const name = cells => col === null ? '' : (cells[col] ?? '').trim(), main = s => /^current/i.test(s), mixed = table.rows.some(r => main(name(r.cells))), side = s => s && !main(s) && (mixed || SIDE.test(s)) ? s : null, any = table.rows.some(r => side(name(r.cells)));
   for (const { line, cells } of table.rows) {
     const at = k => map[k] == null ? '' : cells[map[k]] ?? '', state = at('state'), money = at('currency');
     if (/pending|authori[sz]ed/i.test(state)) { left.pending++; continue; }
@@ -97,10 +103,14 @@ export function readRows(table, map) {
     if (amount === null || fee === null) { problems.push({ line, why: 'the amount can’t be read' }); continue; }
     amount -= Math.abs(fee);
     if (!amount) { left.zero++; continue; }
-    rows.push({ line, date, amount, text: at('text').replace(/\s+/g, ' ').slice(0, 200) || 'No description', balance: bankPence(at('balance')) });
+    rows.push({ line, date, amount, text: at('text').replace(/\s+/g, ' ').slice(0, 200) || 'No description', balance: bankPence(at('balance')), ...(side(name(cells)) && { product: side(name(cells)) }), ...(any && { time: seconds(at('date')) }) });
   }
   return { rows, left, problems };
 }
+const seconds = text => { const m = /(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(text); return m ? m[1] * 3600 + m[2] * 60 + Number(m[3] ?? 0) : null; };
+// The lines whose balance is the account's own. In a file with savings in it, that's the main account's. A
+// file of nothing but savings only counts when the account holds nothing else.
+export const mainRows = (rows, txs, accountId) => rows.some(r => !r.product) ? rows.filter(r => !r.product) : txs.some(t => t.accountId === accountId && t.from && !t.from.product) ? [] : rows;
 // The balance after the newest line. Banks list newest or oldest first, so it checks which way the
 // balances add up. null if neither does, rather than a guess.
 export function closing(rows) {
@@ -119,30 +129,46 @@ export function closing(rows) {
 const plain = s => s.toLowerCase().replace(/\s+/g, ' ').trim(), key = r => `${r.date}|${r.amount}|${plain(r.text)}`;
 export const MATCH_BEFORE = 5, MATCH_AFTER = 1;
 const near = (d, list) => list.sort((a, b) => Math.abs(daysBetween(a.date, d)) - Math.abs(daysBetween(b.date, d)))[0] ?? null;
+// Money moved between the accounts inside one file: the same amount out of one and into another, at the same
+// moment, or on the same night if only one line could be the other side. Returns line -> its other side. If it
+// isn't clear which line it is, there's none, and Sort asks.
+const oneName = l => new Set(l.map(sameKey)).size === 1, across = (a, b) => a.amount === -b.amount && (a.product ?? '') !== (b.product ?? ''), night = (a, b) => Math.abs(daysBetween(a.date, b.date)) <= 1;
+function moves(rows) {
+  const mates = new Map(), free = r => !mates.has(r.line), join = (a, b) => { mates.set(a.line, b); mates.set(b.line, a); }, sides = rows.filter(aside);
+  const gap = (a, b) => a.time == null || b.time == null ? Infinity : Math.abs(daysBetween(a.date, b.date) * 86400 + b.time - a.time);
+  for (const limit of [2, 120]) for (const r of sides) if (free(r)) { const fits = rows.filter(q => free(q) && across(r, q) && gap(r, q) <= limit).sort((a, b) => gap(r, a) - gap(r, b)); if (fits.length && oneName(fits)) join(r, fits[0]); }
+  for (const r of sides) if (free(r)) { const fits = rows.filter(q => free(q) && across(r, q) && night(r, q)); if (fits.length && oneName(fits)) join(r, near(r.date, fits)); }
+  return mates;
+}
 export function planImport(rows, { txs, bills, words }, accountId, apart = new Set()) {
-  const have = new Map(), elsewhere = new Set(), learnt = new Map(), used = new Set(), add = [], match = []; let already = 0, other = 0;
-  for (const t of txs) if (t.from) { if (t.accountId === accountId) have.set(key(t.from), (have.get(key(t.from)) ?? 0) + 1); else elsewhere.add(key(t.from)); }
+  const have = new Map(), elsewhere = new Set(), learnt = new Map(), used = new Set(), add = [], match = [], mend = [], mates = moves(rows), got = new Map(); let already = 0, other = 0;
+  for (const t of txs) if (t.from) { if (t.accountId === accountId) have.set(key(t.from), [...(have.get(key(t.from)) ?? []), t]); else elsewhere.add(key(t.from)); }
   // The newest thing you chose for each shop, in each direction.
   for (const t of txs) if (t.sorted && counted(t) && t.kind !== 'car' && !t.pairOnly) { const k = sameKey(t), o = learnt.get(k); if (!o || o.date < t.date || (o.date === t.date && (o.updatedAt ?? '') < (t.updatedAt ?? ''))) learnt.set(k, t); }
   const paid = new Set(txs.filter(t => t.billId && counted(t)).map(t => `${t.billId}|${t.billDue}`));
   // The other side of a transfer, only if one of the two lines has a transfer word. If two different
   // names fit, it isn't clear which it is, so neither is paired and Sort asks.
-  const close = (a, b) => Math.abs(daysBetween(a.date, b.date)) <= PAIR_DAYS, oneName = l => new Set(l.map(sameKey)).size === 1;
+  const close = (a, b) => Math.abs(daysBetween(a.date, b.date)) <= PAIR_DAYS;
   const otherSide = (r, own) => {
     const fits = txs.filter(x => x.amount === -r.amount && canPair(x) && x.accountId !== accountId && !used.has(x.id) && close(x, r)), named = fits.filter(x => isOwn(x.from.text, words)), list = named.length ? named : own ? fits : [], x = oneName(list) ? near(r.date, list) : null;
     return x && (own || oneName(rows.filter(q => q.amount === r.amount && close(q, x) && (learnt.get(sameKey(q))?.kind ?? 'transfer') === 'transfer'))) ? x : null;
   };
+  // The other side that an earlier file from this same bank brought in.
+  const earlier = r => { const fits = txs.filter(x => x.accountId === accountId && canPair(x) && !used.has(x.id) && across(r, { amount: x.amount, product: x.from.product }) && aside(r.product ? r : x.from) && night(r, x)); return fits.length && oneName(fits) ? near(r.date, fits) : null; };
+  for (const r of rows) { const same = have.get(key(r)); if (same?.length) { got.set(r.line, same.shift()); used.add(got.get(r.line).id); } }
   for (const r of rows) {
-    const k = key(r), n = have.get(k) ?? 0;
-    if (n) { have.set(k, n - 1); already++; continue; }
+    if (got.has(r.line)) { already++; continue; }
+    const k = key(r);
     if (elsewhere.has(k)) other++;
     // A spend you already added by hand: the bank shows it up to 5 days later.
     const mine = apart.has(r.line) ? null : near(r.date, txs.filter(t => !t.from && counted(t) && !used.has(t.id) && t.amount === r.amount && (!t.accountId || t.accountId === accountId) && daysBetween(t.date, r.date) <= MATCH_BEFORE && daysBetween(r.date, t.date) <= MATCH_AFTER));
     if (mine) { used.add(mine.id); match.push({ row: r, tx: mine }); continue; }
-    const t = { line: r.line, date: r.date, amount: r.amount, text: r.text, accountId, kind: r.amount < 0 ? 'spend' : 'income', categoryId: null, sorted: false, auto: false, pair: null }, old = learnt.get(sameKey(r));
+    const t = { line: r.line, date: r.date, amount: r.amount, text: r.text, accountId, kind: r.amount < 0 ? 'spend' : 'income', categoryId: null, sorted: false, auto: false, pair: null, ...(r.product && { product: r.product }) }, old = learnt.get(sameKey(r));
     const own = isOwn(r.text, words), known = old && old.kind !== 'transfer' && !own;
-    const pair = known ? null : otherSide(r, own);
+    const pair = known || mates.has(r.line) ? null : earlier(r) ?? otherSide(r, own);
     if (pair) { used.add(pair.id); Object.assign(t, { kind: 'transfer', auto: true, pair: pair.id }); }
+    else if (!known && mates.has(r.line)) t.mate = true;
+    else if (!known && ownMove(r)) Object.assign(t, { kind: 'transfer', auto: true });
     else if (own) Object.assign(t, { kind: 'transfer', auto: true });
     else if (old) {
       Object.assign(t, { kind: old.kind, categoryId: old.categoryId ?? null, auto: true, ...(old.person && { person: old.person }) });
@@ -151,5 +177,16 @@ export function planImport(rows, { txs, bills, words }, accountId, apart = new S
     }
     add.push(t);
   }
-  return { add, match, already, other };
+  // Then each move inside the file. A side is free if it's new, or saved and never sorted by you: both free
+  // sides become one transfer, which also puts right what an older version saved as a spend and an income.
+  // If you've said what one side is, that stays, and a savings line opposite it is a transfer on its own.
+  const isNew = new Map(add.map(t => [t.line, t])), free = r => { const t = isNew.get(r.line), x = got.get(r.line); return t?.mate ? { t } : x && canPair(x) ? { x } : null; };
+  const become = ({ t, x }, r, pair) => t ? Object.assign(t, { kind: 'transfer', auto: true }, pair) : (pair || x.kind !== 'transfer') && mend.push({ id: x.id, kind: 'transfer', categoryId: null, auto: !x.sorted, ...pair, ...(r.product && { product: r.product }) });
+  for (const r of rows) {
+    const side = free(r), q = mates.get(r.line), other = q && free(q); if (!side) continue;
+    if (other) { if (side.t) become(side, r, other.t ? { pairLine: q.line } : { pair: other.x.id }); else if (other.x) become(side, r, { pair: other.x.id }); } // saved with new: the import joins the saved one
+    else if (ownMove(r) || side.t && learnt.get(sameKey(r))?.kind === 'transfer' || side.t && isOwn(r.text, words)) become(side, r);
+  }
+  for (const t of add) delete t.mate;
+  return { add, match, mend, already, other };
 }
