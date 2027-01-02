@@ -19,15 +19,16 @@ export function fromHijri(year, month, day) { const first = starts[(year - FIRST
 
 // Which day of the Islamic year each one is: Muslim Hands' UK calendar (1 and 10 Muharram, 9 and 10
 // Dhul Hijjah) and Islamic Relief USA's (1 Shawwal, 9 and 10 Dhul Hijjah). Ramadan is the month itself.
-// `on` = shown until you switch it off. `names`/`loose` find a date you added yourself for the same thing.
+// `on` = shown until you switch it off. `names` finds a date you added yourself for the same thing.
+const START = '(?:(?:start|beginning|first day|1st day|first|1st) of |1(?:st)? )?', BEGINS = '(?: begins| starts)?';
 export const OCCASIONS = [
-  { id: 'ramadan', title: 'Ramadan begins', hijri: '1 Ramadan', month: 9, day: 1, on: true, names: /^((start|first day) of )?ramad[ah]+n( (begins|starts))?$/i, loose: /^(?!.*(eid|night|ten|end|last)).*ramad/i },
-  { id: 'fitr', title: 'Eid al-Fitr', hijri: '1 Shawwal', month: 10, day: 1, on: true, names: /^eid[ -]?[aeu]l[ -]?fitr$/i, loose: /fitr/i },
-  { id: 'hijjah', title: 'Dhul Hijjah begins', hijri: '1 Dhul Hijjah', month: 12, day: 1, on: false, names: /^dhul[ -]?hijjah( (begins|starts))?$/i, loose: /hijj/i },
-  { id: 'arafah', title: 'Day of Arafah', hijri: '9 Dhul Hijjah', month: 12, day: 9, on: true, names: /^(day of )?arafah?( day)?$/i, loose: /arafa/i },
-  { id: 'adha', title: 'Eid al-Adha', hijri: '10 Dhul Hijjah', month: 12, day: 10, on: true, names: /^eid[ -]?[aeu]l[ -]?adha$/i, loose: /adha/i },
-  { id: 'newyear', title: 'Islamic new year', hijri: '1 Muharram', month: 1, day: 1, on: false, names: /^(islamic|hijri) new year$/i, loose: /new year|^1 muharram/i },
-  { id: 'ashura', title: 'Ashura', hijri: '10 Muharram', month: 1, day: 10, on: false, names: /^(day of )?ashura$/i, loose: /ashura/i },
+  { id: 'ramadan', title: 'Ramadan begins', hijri: '1 Ramadan', month: 9, day: 1, on: true, names: `${START}ramadh?an${BEGINS}` },
+  { id: 'fitr', title: 'Eid al-Fitr', hijri: '1 Shawwal', month: 10, day: 1, on: true, names: 'eid ?[aeu]l ?fitr|1(?:st)? shawwal' },
+  { id: 'hijjah', title: 'Dhul Hijjah begins', hijri: '1 Dhul Hijjah', month: 12, day: 1, on: false, names: `${START}dhul ?hijjah?${BEGINS}` },
+  { id: 'arafah', title: 'Day of Arafah', hijri: '9 Dhul Hijjah', month: 12, day: 9, on: true, names: '(?:day of )?arafa[ht]?|arafa[ht]? day|9(?:th)? dhul ?hijjah?' },
+  { id: 'adha', title: 'Eid al-Adha', hijri: '10 Dhul Hijjah', month: 12, day: 10, on: true, names: 'eid ?[aeu]l ?a[dz]ha|10(?:th)? dhul ?hijjah?' },
+  { id: 'newyear', title: 'Islamic new year', hijri: '1 Muharram', month: 1, day: 1, on: false, names: `(?:islamic|hijri) new year|${START}muharram${BEGINS}` },
+  { id: 'ashura', title: 'Ashura', hijri: '10 Muharram', month: 1, day: 10, on: false, names: '(?:day of )?ash(?:u|oo)rah?|10(?:th)? muharram' },
 ];
 export const HIJRI_SOURCES = [
   { name: 'Umm al-Qura calendar, Utrecht University', url: 'https://webspace.science.uu.nl/~gent0113/islam/ummalqura_principal.htm' },
@@ -35,7 +36,10 @@ export const HIJRI_SOURCES = [
   { name: 'Islamic Relief USA calendar', url: 'https://irusa.org/hijri-calendar/' },
 ];
 const NEAR = 15; // a date of yours this close to the estimate is the same occasion
-export const occasionOf = d => OCCASIONS.find(o => d.occasion ? o.id === d.occasion : (d.kind === 'islamic' ? o.loose : o.names).test(d.title.trim()))?.id ?? null;
+// The title has to be the occasion's own name, give or take spelling, "start of" and a year. "Trip in Ramadan"
+// only mentions one, so it stays a date of its own. Birthdays and the like never count: Ramadan can be a person's name.
+const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f'’‘`]/g, '').toLowerCase().replace(/[\s\u2010-\u2015-]+/g, ' ').trim().replace(/ \(?(?:1[45]\d\d(?: ?ah)?|20\d\d)\)?$/, '');
+export const occasionOf = d => OCCASIONS.find(o => d.occasion ? o.id === d.occasion : ['islamic', 'event'].includes(d.kind ?? 'event') && !d.yearly && new RegExp(`^(?:${o.names})$`).test(plain(d.title)))?.id ?? null;
 
 // Every occasion from `from` to `to`, each with the best date there is for it:
 //   the Ramadan dates you set in Deen, then a date you typed yourself, then the estimate.

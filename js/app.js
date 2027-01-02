@@ -1,6 +1,5 @@
 import { render } from '../vendor/preact.js';
 import { html, useState, useEffect, useStore, useAction, Page, Card, Button, LinkRow, ErrorNote, Icon } from './ui/kit.js';
-import { Locked } from './ui/locked.js';
 import { applyTheme } from './ui/theme.js';
 import { SECTIONS, TABS } from './sections/list.js';
 import { Settings } from './sections/settings.js';
@@ -14,6 +13,7 @@ import { Body } from './sections/body.js';
 import { Mind, isPrivate as mindPrivate } from './sections/mind.js';
 import { Money } from './sections/money.js';
 import { Life } from './sections/life.js';
+import { Review } from './sections/review.js';
 import { saveFile } from './sections/backup.js';
 import { db, openExisting } from './core/db.js';
 import { DB_NAME } from './core/schema.js';
@@ -30,8 +30,6 @@ function useRoute() {
   useEffect(() => { const f = () => set(currentRoute()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   return r;
 }
-
-const Soon = ({ stage }) => html`<${Card}><p class="muted">This section is built in stage ${stage}.</p></${Card}>`;
 
 function More() {
   return html`<${Page} title="More"><div class="grid">${SECTIONS.filter(s => !TABS.includes(s.id)).map(s => html`
@@ -51,10 +49,8 @@ function View({ route: [id, page, sub] }) {
   if (id === 'money') return html`<${Money} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
   if (id === 'life') return html`<${Life} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
   if (id === 'settings') return html`<${Settings} page=${page} key=${page} />`;
-  const s = SECTIONS.find(s => s.id === id);
-  if (!s) return html`<${More} />`;
-  const body = html`<${Soon} stage=${s.stage} />`;
-  return html`<${Page} title=${s.title} back=${!TABS.includes(id) && { to: 'more', label: 'More' }}>${s.locked ? html`<${Locked} what=${s.title === 'Sunday review' ? 'your Sunday review' : s.title}>${body}</${Locked}>` : body}</${Page}>`;
+  if (id === 'review') return html`<${Review} page=${page} sub=${sub} key=${`${page}/${sub}`} />`;
+  return html`<${More} />`;
 }
 
 function UpdateBar() {

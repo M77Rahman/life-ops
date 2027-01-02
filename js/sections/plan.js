@@ -1,4 +1,4 @@
-import { html, useState, useLive, useAction, useDraft, Page, Card, Button, Field, Choice, Sheet, Note, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useAction, useDraft, Page, Card, Button, Field, Choice, Sheet, ErrorNote } from '../ui/kit.js';
 import { useDay } from '../ui/day.js';
 import { db } from '../core/db.js';
 import { mondayOf, addDays, formatDay } from '../core/dates.js';
