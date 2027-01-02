@@ -4,10 +4,10 @@ import { daysBetween, formatDay } from '../core/dates.js';
 // One line over time, on one scale that fits the numbers. `points` are [{ date, value, dot? }] in
 // date order: `value` is the line and `dot` an optional single reading behind it. Slide a finger
 // along it to read a day. Everything it shows is in a list on the same page too. A fixed scale is
-// `range` [low, high] with its own `ticks`, and `when` is how to write each date.
+// `range` [low, high] with its own `ticks`, `when` is how to write each date, and `axis` each number.
 const nice = span => { const p = 10 ** Math.floor(Math.log10(span)), m = span / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; };
 const DAY = { weekday: 'short', day: 'numeric', month: 'short' }, SHORT = { day: 'numeric', month: 'short' };
-export function LineChart({ points, label, line, dots, format, least = 1, range, ticks, when }) {
+export function LineChart({ points, label, line, dots, format, least = 1, range, ticks, when, axis = v => Math.round(v * 100) / 100 }) {
   const ref = useRef(), [w, setW] = useState(340), [pick, setPick] = useState(null);
   useEffect(() => { const r = new ResizeObserver(([e]) => setW(Math.max(240, e.contentRect.width))); r.observe(ref.current); return () => r.disconnect(); }, []);
   useEffect(() => setPick(null), [points.length, points[0]?.date]);
@@ -19,7 +19,7 @@ export function LineChart({ points, label, line, dots, format, least = 1, range,
   const key = e => { const go = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (go) { e.preventDefault(); setPick(Math.min(points.length - 1, Math.max(0, at + go))); } };
   return html`<div class="chart" ref=${ref}><div class="between readout"><span><b>${format(p.value)}</b>${dots ? ' average' : ''}</span><small>${formatDay(p.date, when ?? DAY)}${dots ? `: ${format(p.dot)}` : ''}</small></div>
     <svg viewBox=${`0 0 ${w} ${H}`} height=${H} role="img" tabindex="0" aria-label=${`${label}. ${short(points[0].date)}: ${format(points[0].value)}. ${short(points.at(-1).date)}: ${format(points.at(-1).value)}.`} onPointerDown=${find} onPointerMove=${e => { if (e.pointerType === 'mouse' || e.buttons) find(e); }} onKeyDown=${key}>
-      ${(ticks ?? Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step)).map(v => html`<g key=${v}><line class="grid-line" x1=${left} x2=${w - right} y1=${y(v)} y2=${y(v)} /><text x=${left - 8} y=${y(v) + 4} text-anchor="end">${Math.round(v * 100) / 100}</text></g>`)}
+      ${(ticks ?? Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step)).map(v => html`<g key=${v}><line class="grid-line" x1=${left} x2=${w - right} y1=${y(v)} y2=${y(v)} /><text x=${left - 8} y=${y(v) + 4} text-anchor="end">${axis(v)}</text></g>`)}
       <text x=${one ? x(p) : left} y=${H - 6} text-anchor=${one ? 'middle' : 'start'}>${short(points[0].date)}</text>${!one && html`<text x=${w - right} y=${H - 6} text-anchor="end">${short(points.at(-1).date)}</text>`}
       <line class="hair" x1=${x(p)} x2=${x(p)} y1=${top} y2=${H - bottom} />
       ${dots && points.map(q => html`<circle key=${q.date} class="reading" cx=${x(q)} cy=${y(q.dot)} r="3" />`)}
