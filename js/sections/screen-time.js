@@ -1,4 +1,4 @@
-import { html, useState, useLive, useAction, useDraft, useWrites, Card, Button, Field, Sheet, Note, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useAction, useDraft, useWrites, Card, Button, Field, Sheet, Note, ErrorNote, Icon, Remove } from '../ui/kit.js';
 import { db } from '../core/db.js';
 import { addDays, formatDay } from '../core/dates.js';
 import { UserError, plural } from '../core/util.js';
@@ -41,10 +41,9 @@ function DaySheet({ day, row, today, onClose }) {
     if (minutes > 1440) throw new UserError('A day only has 24 hours.');
     await db.update('screenTime', day, old => ({ ...old, date: day, minutes, overrides })); await close();
   });
-  const del = useAction(async () => { await db.delete('screenTime', day); await close(); });
   if (!f) return null;
   const field = (k, label) => html`<${Field} label=${label} inputmode="numeric" maxlength="3" value=${f[k]} onInput=${e => draft.set({ [k]: e.target.value })} />`;
   return html`<${Sheet} title=${dayName(day, today)} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
-    <div class="pair">${field('h', 'Hours')}${field('m', 'Minutes')}</div>${field('o', 'Passcode overrides')}<${ErrorNote} error=${save.error ?? del.error} />
-    <${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${row && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Clear this day</${Button}>`}</form></${Sheet}>`;
+    <div class="pair">${field('h', 'Hours')}${field('m', 'Minutes')}</div>${field('o', 'Passcode overrides')}<${ErrorNote} error=${save.error} />
+    <${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${row && html`<${Remove} sure="Tap again to clear it" run=${async () => { await db.delete('screenTime', day); await close(); }}>Clear this day</${Remove}>`}</form></${Sheet}>`;
 }

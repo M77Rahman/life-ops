@@ -1,5 +1,6 @@
 import { render } from '../vendor/preact.js';
-import { html, useState, useEffect, useStore, useAction, Page, Card, Button, LinkRow, ErrorNote, Icon } from './ui/kit.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, useStore, useAction, Page, Card, Button, LinkRow, Field, ErrorNote, Icon } from './ui/kit.js';
+import { PassField } from './ui/locked.js';
 import { applyTheme } from './ui/theme.js';
 import { SECTIONS, TABS } from './sections/list.js';
 import { Settings } from './sections/settings.js';
@@ -19,15 +20,17 @@ import { db, openExisting } from './core/db.js';
 import { DB_NAME } from './core/schema.js';
 import { makeSafetyCopy } from './core/safety.js';
 import { buildBackup } from './core/backup.js';
+import { freeLines } from './sections/money-ui.js';
 import { checkStorage } from './core/storage.js';
-import { lock } from './core/lock.js';
+import { Lock, lock, onPhone } from './core/lock.js';
 import { prayer } from './core/prayer.js';
 import { updates } from './core/updates.js';
 import { currentRoute } from './core/router.js';
 
 function useRoute() {
   const [r, set] = useState(currentRoute());
-  useEffect(() => { const f = () => set(currentRoute()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  useLayoutEffect(() => { const f = () => set(currentRoute()); // at once, or a link followed straight away is missed
+    addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   return r;
 }
 
@@ -61,16 +64,22 @@ function UpdateBar() {
     <${Button} kind="small main" onClick=${() => setWait(!updates.apply())}>Update</${Button}></div>`;
 }
 
-// Hides private sections in the app switcher.
+// Hides private sections in the app switcher. A form is drawn above the whole page, so this has to be above
+// that: a popover opened last always is, and it doesn't take you out of the box you're typing in. It opens
+// there and then, because the phone takes its picture straight after. An iPhone too old for popovers
+// (before iOS 17) gets the plain cover, which a form would be drawn over.
 function Cover({ on }) {
-  const [hidden, set] = useState(false);
-  useEffect(() => { const f = () => set(document.visibilityState === 'hidden'); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
-  return hidden && on && lock.isSet ? html`<div class="cover"><${Icon} name="lock" /></div>` : null;
+  const box = useRef(), want = useRef(); want.current = on;
+  useEffect(() => {
+    const f = () => { const c = box.current, show = document.visibilityState === 'hidden' && want.current && lock.isSet; if (show === (c.dataset.on === 'yes')) return; c.dataset.on = show ? 'yes' : ''; if (c.showPopover) { if (show) c.showPopover(); else c.hidePopover(); } };
+    document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
+  }, []);
+  return html`<div class="cover" popover="manual" ref=${box}><${Icon} name="lock" /></div>`;
 }
 
 function App() {
   const route = useRoute(), id = route[0], tab = TABS.includes(id) ? id : 'more';
-  const isPrivate = SECTIONS.find(s => s.id === id)?.locked || (id === 'settings' && route[1] === 'backup') || id === 'life' || (id === 'body' && route[1] === 'photos') || (id === 'mind' && mindPrivate(route[1]));
+  const isPrivate = SECTIONS.find(s => s.id === id)?.locked || (id === 'settings' && route[1] === 'backup') || id === 'life' || (id === 'body' && route[1] === 'photos') || id === 'habits' || (id === 'today' && route[1] === 'habits') || (id === 'mind' && mindPrivate(route[1]));
   return html`<div class="strip"></div><${View} route=${route} key=${id} />
     <nav class="tabs" aria-label="Sections">${[...SECTIONS.filter(s => TABS.includes(s.id)), { id: 'more', title: 'More' }].map(s => html`
       <a href=${`#/${s.id}`} aria-current=${s.id === tab ? 'page' : undefined}><${Icon} name=${s.id} />${s.title}</a>`)}</nav>
@@ -78,10 +87,16 @@ function App() {
 }
 
 // Shown when the database can't be opened. Nothing has been changed at this point.
+// The backup holds everything, so with a passcode set it's asked for here too.
 function Trouble({ error, retry }) {
+  const [ask, setAsk] = useState(null), [text, setText] = useState(''), forgot = ask === 'recovery';
   const rescue = useAction(async () => {
     const idb = await openExisting(DB_NAME);
-    try { const b = await buildBackup({ idb }); await saveFile(b.blob, b.filename); } finally { idb?.close(); }
+    try {
+      const own = new Lock(onPhone(idb)); await own.load();
+      if (own.isSet) { if (!text) { setAsk(ask ?? 'passcode'); return; } try { await own.check(text, ask); } finally { setText(''); } }
+      const b = await buildBackup({ idb }); await saveFile(b.blob, b.filename);
+    } finally { idb?.close(); }
   });
   const newer = error.code === 'newer-data', slow = error.code === 'slow';
   return html`<div class="strip"></div><main class="page"><h1>Your data is safe, but I can’t open it</h1>
@@ -89,9 +104,11 @@ function Trouble({ error, retry }) {
       : slow ? 'The phone’s storage isn’t responding. Close the app fully, then open it again. If that doesn’t help, restart the phone.'
       : 'I stopped before changing anything. Save a backup file, then try again. If the phone is low on space, free some first.'}</p>
       <p class="muted">Details: ${error.message || String(error)}</p>
-      <${ErrorNote} error=${rescue.error} />
-      <${Button} kind="main" onClick=${retry}>Try again</${Button}>
-      <${Button} icon="save" busy=${rescue.busy} onClick=${rescue.run}>Save a backup file</${Button}></${Card}></main>`;
+      <${Button} kind=${ask ? '' : 'main'} onClick=${retry}>Try again</${Button}>
+      <form class="stack" onSubmit=${e => { e.preventDefault(); rescue.run(); }}>${ask && html`<p class="muted">Enter your ${forgot ? 'recovery code' : 'passcode'} to save a backup. It holds everything in the app.</p>
+        ${forgot ? html`<${Field} label="Recovery code" value=${text} onInput=${e => setText(e.target.value)} autocapitalize="characters" autocorrect="off" spellcheck=${false} />` : html`<${PassField} label="Passcode" value=${text} onValue=${setText} />`}`}
+        <${ErrorNote} error=${rescue.error} /><${Button} type="submit" kind=${ask ? 'main' : ''} icon="save" busy=${rescue.busy}>Save a backup file</${Button}>
+        ${ask && html`<${Button} onClick=${() => { setText(''); setAsk(forgot ? 'passcode' : 'recovery'); }}>${forgot ? 'Use my passcode' : 'I forgot my passcode'}</${Button}>`}</form></${Card}></main>`;
 }
 
 async function start() {
@@ -112,6 +129,7 @@ async function start() {
   }
   render(html`<${App} />`, root);
   checkStorage({ ask: true });
+  freeLines().catch(console.error);
 }
 
 document.addEventListener('visibilitychange', () => {

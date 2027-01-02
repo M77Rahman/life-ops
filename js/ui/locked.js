@@ -14,6 +14,14 @@ export function Locked({ children, what, suggest = true }) {
     actions=${html`<a class="btn small" href="#/settings/lock">Set a passcode</a>`}>Anyone holding your unlocked phone can open ${what}.</${Note}>`}${children}`;
 }
 
+// A private part of a page that's otherwise open: a button, then the passcode.
+export function LockedPart({ text, what, children }) {
+  useStore(lock);
+  const [ask, setAsk] = useState(false);
+  if (!lock.locked) return children;
+  return ask ? html`<${Locked} what=${what} />` : html`<${Button} icon="lock" onClick=${() => setAsk(true)}>${text}</${Button}>`;
+}
+
 function Unlock({ what }) {
   const [pass, setPass] = useState(''), [forgot, setForgot] = useState(false);
   const go = useAction(async () => { try { await lock.unlock(pass); } finally { setPass(''); } });
@@ -69,7 +77,7 @@ export function LockSettings() {
   if (lock.locked) return html`<${Unlock} what="these settings" />`;
 
   if (!lock.isSet || mode === 'change') return html`<form onSubmit=${e => { e.preventDefault(); save.run(); }}><${Card} title=${lock.isSet ? 'Change passcode' : 'Set a passcode'}>
-    <p class="muted">Locks Money, your plans’ costs, Journal, your Sunday review, backup and restore, and in Mind your ratings, decisions, setbacks and earlier entries.</p>
+    <p class="muted">Locks Money, your plans’ costs, Journal, your Sunday review, backup and restore, the habits you’re breaking, your urge history, your progress photos, and in Mind your ratings, decisions, setbacks and earlier entries. The urge button and “I’m struggling” always open.</p>
     ${lock.isSet && html`<${PassField} label="Current passcode" value=${old} onValue=${setOld} />`}
     <${PassField} label="New passcode" hint="4 to 12 digits" value=${a} onValue=${setA} />
     <${PassField} label="New passcode again" value=${b} onValue=${setB} />

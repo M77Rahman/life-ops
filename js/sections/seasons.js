@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useAction, useDraft, useWrites, useAutosave, SaveState, Card, Button, LinkRow, Field, Area, Chips, Sheet, Note, ErrorNote, Tick } from '../ui/kit.js';
+import { html, useState, useEffect, useAction, useDraft, useWrites, useAutosave, SaveState, Card, Button, LinkRow, Field, Area, Chips, Sheet, Note, ErrorNote, Tick, Remove } from '../ui/kit.js';
 import { Arabic, Sources, ListEditor, useList } from '../ui/text.js';
 import { db } from '../core/db.js';
 import { addDays, isDay, formatDay } from '../core/dates.js';
@@ -18,13 +18,13 @@ export function seasonDetail(s, day) {
 // ---- one day of Ramadan: fast, taraweeh, sadaqah ----
 export function RamadanDay({ s, d, day }) {
   const { go, error } = useWrites(), p = phase(s, day), night = taraweehNight(s, day), n = d?.extra.get('taraweeh') ?? 0, fast = d?.fast;
-  const set = v => go(tickItem(day, 'taraweeh', Math.max(0, v)));
+  const set = v => go(tickItem(day, 'taraweeh', v)), by = n => go(tickItem(day, 'taraweeh', was => Math.max(0, was + n))); // from what’s saved, so quick taps all count
   return html`<${Card}><div class="between"><h2>${p.at === 'during' ? `Ramadan, day ${p.day}` : 'Ramadan starts tomorrow'}</h2><small>${p.at === 'during' ? `of ${p.length}` : s.expected ? 'expected' : ''}</small></div>
     ${fastDay(s, day) && html`<${Chips} label="Fast" value=${fast?.status} options=${[['fasted', 'Fasted'], ['missed', 'Missed']]} onChange=${v => go(setFast(day, { status: v, kind: 'ramadan', for: null }))} />
       ${fast?.status === 'missed' && html`<${FastReason} fast=${fast} go=${go} /><p class="muted">It’s on your list to make up.</p>`}
-      ${fast && html`<${Button} kind="small" onClick=${() => go(db.delete('fasts', day))}>Clear fast</${Button}>`}`}
+      ${fast && html`<${Remove} key=${day} kind="small" sure="Tap again to clear it" run=${() => db.delete('fasts', day)}>Clear fast</${Remove}>`}`}
     ${night && html`<div class="target"><div class="tick-text"><span>Taraweeh</span><small class=${n ? 'good-text' : ''}>${n ? `${n} rak’ahs` : p.at === 'before' ? 'The first is tonight' : 'Not logged'}</small></div>
-        <button type="button" class="round" aria-label="2 rak’ahs less" disabled=${!n} onClick=${() => set(n - 2)}>−</button><button type="button" class="round" aria-label="2 rak’ahs more" onClick=${() => set(n + 2)}>+</button></div>
+        <button type="button" class="round" aria-label="2 rak’ahs less" disabled=${!n} onClick=${() => by(-2)}>−</button><button type="button" class="round" aria-label="2 rak’ahs more" onClick=${() => by(2)}>+</button></div>
       <div class="chips" role="group" aria-label="Taraweeh">${[8, 20].map(x => html`<button type="button" key=${x} aria-pressed=${n === x ? 'true' : 'false'} onClick=${() => set(n === x ? 0 : x)}>${x} rak’ahs</button>`)}</div>`}
     <${Tick} label="Sadaqah" on=${d?.extra.has('sadaqah')} onChange=${on => go(tickItem(day, 'sadaqah', on ? 1 : 0))} /><${ErrorNote} error=${error} /></${Card}>`;
 }

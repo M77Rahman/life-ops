@@ -1,11 +1,11 @@
-import { html, useState, useAction, Card, Button, Field, Chips, LinkRow, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useAction, Card, Button, Field, Chips, LinkRow, ErrorNote, Icon, Remove } from '../ui/kit.js';
 import { LineChart } from '../ui/chart.js';
 import { db, req } from '../core/db.js';
 import { isDay, formatDay } from '../core/dates.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { monthOf, lastOf, monthName } from '../logic/mind.js';
 import { POTS, potNow, totals, pace, snapshotDue, snapshotMonth, pounds, exact, signed, typed } from '../logic/money.js';
-import { Form, Money, Bar, amount, pastDay, Remove } from './money-ui.js';
+import { Form, Money, Bar, amount, pastDay } from './money-ui.js';
 import { AccountSheet } from './import.js';
 
 const day = d => formatDay(d, { day: 'numeric', month: 'short', year: 'numeric' }), signedText = p => `${p > 0 ? '+' : ''}${pounds(p)}`;

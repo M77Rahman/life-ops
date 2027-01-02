@@ -35,7 +35,7 @@ function StartDeep() {
   const start = useAction(async () => {
     const now = new Date(), what = draft.form.what.trim(), id = uid();
     await db.tx('focusSessions', 'readwrite', async t => { if (!runningDeep(await req(t.objectStore('focusSessions').getAll()))) await db.change(t, 'focusSessions', id, () => startDeep({ id, what, date: lifeDay(now), now })); });
-    await draft.clear();
+    await draft.again();
   });
   if (!draft.form) return null;
   return html`<form onSubmit=${e => { e.preventDefault(); start.run(); }}><${Card}><${Field} label="What will you work on?" hint="One thing. Put the phone out of reach once it starts." maxlength="200" value=${draft.form.what} onInput=${e => draft.set({ what: e.target.value })} />

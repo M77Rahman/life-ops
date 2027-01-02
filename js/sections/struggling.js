@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useStore, useLive, useAction, useDraft, useWrites, Card, Button, LinkRow, Field, Area, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
+import { html, useState, useEffect, useStore, useLive, useAction, useDraft, useWrites, Card, Button, LinkRow, Field, Area, Sheet, Note, ErrorNote, Tick, Icon, Remove } from '../ui/kit.js';
 import { Locked } from '../ui/locked.js';
 import { db } from '../core/db.js';
 import { lock } from '../core/lock.js';
@@ -27,11 +27,10 @@ function TrustedSheet({ who, onClose }) {
     if (!dial(value.phone)) throw new UserError('That phone number doesn’t look right.');
     await db.put('settings', { id: 'trusted', value }); await close();
   });
-  const del = useAction(async () => { await db.delete('settings', 'trusted'); await close(); });
   if (!f) return null;
   return html`<${Sheet} title="Someone you trust" draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Name" maxlength="100" value=${f.name} onInput=${e => draft.set({ name: e.target.value })} /><${Field} label="Phone number" type="tel" maxlength="30" value=${f.phone} onInput=${e => draft.set({ phone: e.target.value })} />
-    <${ErrorNote} error=${save.error ?? del.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${who && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Remove</${Button}>`}<p class="muted">Saved on this phone and in your backups.</p></form></${Sheet}>`;
+    <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${who && html`<${Remove} sure="Tap again to remove them" run=${async () => { await db.delete('settings', 'trusted'); await close(); }}>Remove</${Remove}>`}<p class="muted">Saved on this phone and in your backups.</p></form></${Sheet}>`;
 }
 
 // The page opens without the passcode, but words already written here don't show until it's
@@ -46,7 +45,7 @@ export function Struggling({ today }) {
 }
 function Form({ onSaved }) {
   const draft = useDraft('struggle', EMPTY), f = draft.form, [hide, setHide] = useState(false);
-  const save = useAction(async () => { const now = new Date(), id = uid(), r = tidy(f); await write(id, { ...r, did: false }, { date: lifeDay(now), at: now.toISOString() }); await draft.clear(); onSaved(id); });
+  const save = useAction(async () => { const now = new Date(), id = uid(), r = tidy(f); await write(id, { ...r, did: false }, { date: lifeDay(now), at: now.toISOString() }); await draft.again(); onSaved(id); });
   useEffect(() => setHide(lock.locked && draft.dirty), [lock.locked, !f]);
   if (!f) return null;
   if (hide && lock.locked) return html`<h2>You’d started writing</h2><${Locked} what="it" />`;

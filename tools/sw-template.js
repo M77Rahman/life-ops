@@ -13,7 +13,9 @@ self.addEventListener('install', e => e.waitUntil((async () => {
     await Promise.all(Object.entries(FILES).map(async ([f, integrity]) => {
       const r = await fetch(url(f), { cache: 'no-store', integrity });
       if (!r.ok) throw new Error(`${f}: ${r.status}`);
-      await cache.put(url(f), r);
+      // GitHub Pages says a file is good for 10 minutes. Safari then keeps it in memory and never asks here, so an
+      // update soon after the last one would mix old files with new. These copies say to ask every time.
+      await cache.put(url(f), new Response(await r.arrayBuffer(), { headers: { 'content-type': r.headers.get('content-type'), 'cache-control': 'no-cache' } }));
     }));
   } catch (err) { await caches.delete(CACHE); throw err; }
 })()));

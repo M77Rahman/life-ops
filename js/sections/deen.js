@@ -1,4 +1,4 @@
-import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Chips, Select, Sheet, Note, ErrorNote, Tick } from '../ui/kit.js';
+import { html, useState, useLive, useStore, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Chips, Select, Sheet, Note, ErrorNote, Tick, Remove } from '../ui/kit.js';
 import { useDay, useNow } from '../ui/day.js';
 import { db } from '../core/db.js';
 import { addDays, isDay, formatDay, mondayOf } from '../core/dates.js';
@@ -192,14 +192,13 @@ function ListenSheet({ log, day, today, onClose }) {
     if (!isDay(f.date) || f.date > today) throw new UserError('Choose today or an earlier day.');
     await db.update('quranLog', f.id, old => ({ ...old, date: f.date, kind: 'listen', what, minutes })); await close();
   });
-  const del = useAction(async () => { await db.delete('quranLog', log.id); await close(); });
   if (!f) return null;
   return html`<${Sheet} title=${log ? 'Edit listening' : 'Log listening'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="What you listened to" hint="A surah, reciter or both" maxlength="200" value=${f.what} onInput=${e => draft.set({ what: e.target.value })} />
     <${Field} label="Minutes (optional)" inputmode="numeric" value=${f.minutes} onInput=${e => draft.set({ minutes: e.target.value })} />
     <${Field} label="Day" type="date" max=${today} value=${f.date} onInput=${e => draft.set({ date: e.target.value })} />
-    <${ErrorNote} error=${save.error ?? del.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>
-    ${log && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Delete</${Button}>`}</form></${Sheet}>`;
+    <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>
+    ${log && html`<${Remove} run=${async () => { await db.delete('quranLog', log.id); await close(); }} />`}</form></${Sheet}>`;
 }
 
 // ---- prayer times ----

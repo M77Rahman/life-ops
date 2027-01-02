@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useMemo, useRef, useLive, useAction, useAutosave, useDraft, useTyping, Page, Card, Button, LinkRow, Field, Area, Choice, Chips, Switch, Sheet, Note, ErrorNote, SaveState, Icon } from '../ui/kit.js';
+import { html, useState, useEffect, useMemo, useRef, useLive, useAction, useAutosave, useDraft, useTyping, Page, Card, Button, LinkRow, Field, Area, Choice, Chips, Switch, Sheet, Note, ErrorNote, SaveState, Icon, intoView } from '../ui/kit.js';
 import { useNow } from '../ui/day.js';
 import { LineChart } from '../ui/chart.js';
 import { db, req } from '../core/db.js';
@@ -7,11 +7,11 @@ import { lifeDay } from '../core/prayer.js';
 import { UserError, uid, plural, sameValue } from '../core/util.js';
 import { clock } from '../logic/habits.js';
 import { PLAN, warmUp } from '../logic/gym-plan.js';
-import { WEEKS, FINDS, MAIN, blockAt, currentBlock, planOn, inRamadan, part, phaseOf, weekTarget, nextSession, finished, thisWeek, countSets, build, slots, setName, targetText, restText, restAfter, kg, past, best, bestOf, nameOf, lift, lastText, suggest, judge, prefill, restLeft, showing, isWarm, complete } from '../logic/gym.js';
+import { WEEKS, FINDS, MAIN, blockAt, currentBlock, planOn, inRamadan, part, phaseOf, weekTarget, nextSession, finished, thisWeek, countSets, build, slots, setName, targetText, restText, restAfter, kg, past, best, bestOf, nameOf, lift, lastText, suggest, judge, prefill, restLeft, showing, isWarm, setProblem, started, linesOf, nameOfSet } from '../logic/gym.js';
 
 const short = { weekday: 'short', day: 'numeric', month: 'short' }, full = { ...short, year: 'numeric' };
 const byStart = (a, b) => b.date.localeCompare(a.date) || (b.startedAt ?? '').localeCompare(a.startedAt ?? '');
-export const number = text => { const t = String(text ?? '').trim().replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null; };
+export const number = text => { const t = String(text ?? '').trim().replace(',', '.'); return /^\d+(\.\d*)?$/.test(t) ? Number(t) : null; };
 
 export function useGym(today) {
   const d = useLive(async () => {
@@ -86,19 +86,25 @@ function Session({ s, g, today }) {
   const [sure, setSure] = useState(false), [day, setDay] = useState(false), work = sets.filter(x => x.done && !isWarm(x) && x.kind !== 'find').length, want = countSets(list.flatMap(e => e.sets)), p = PHASE[s.phase], spent = finished(s) && Math.round((new Date(s.endedAt) - new Date(s.startedAt)) / 60000);
   const notes = useAutosave(v => db.putNow('gymSessions', { ...s, notes: v })), [text, setText] = useState(s.notes ?? '');
   useAwake(open);
-  const finish = useAction(async () => {
+  // Half-filled or mistyped sets are named before anything is saved, and left out only if you say so.
+  const [ask, setAsk] = useState(false), wrong = sets.filter(x => started(x) && setProblem(x)), names = [...s.exercises, ...s.minimum];
+  const called = x => { const ex = names.find(e => e.id === x.exerciseId); return ex ? `${ex.name}, ${nameOfSet(ex, x, sets.filter(y => y.exerciseId === ex.id))}` : 'A set'; };
+  const finish = useAction(async (without = []) => {
     for (const save of [...db.beforeLeave]) save(); // anything typed a moment ago goes in first
-    await db.tx(['gymSessions', 'gymSets'], 'readwrite', async t => {
+    const ended = await db.tx(['gymSessions', 'gymSets'], 'readwrite', async t => {
       const os = t.objectStore('gymSets'), mine = (await req(os.getAll())).filter(x => x.session === s.id); let last = null, any = false;
+      if (mine.some(x => started(x) && setProblem(x) && !without.includes(x.id))) return false;
       for (const x of mine) {
-        if (!x.done && x.weight != null && x.reps != null) await db.change(t, 'gymSets', x.id, y => ({ ...y, done: true })); else if (!x.done) { await req(os.delete(x.id)); continue; }
+        if (setProblem(x) || !x.done && !started(x)) { await req(os.delete(x.id)); continue; }
+        if (!x.done) await db.change(t, 'gymSets', x.id, y => ({ ...y, done: true }));
         any = true; if (x.at && (!last || x.at > last)) last = x.at;
       }
       if (!any) throw new UserError('Nothing is logged yet. Log a set first, or delete this session.');
       // Left open for hours: it ended when you logged the last set.
       const now = new Date().toISOString(), long = Date.now() - new Date(s.startedAt) > 4 * 3600e3;
-      await db.change(t, 'gymSessions', s.id, x => x.endedAt ? null : { ...x, endedAt: long ? last ?? x.startedAt : now });
+      await db.change(t, 'gymSessions', s.id, x => x.endedAt ? null : { ...x, endedAt: long ? last ?? x.startedAt : now }); return true;
     });
+    setAsk(!ended); if (!ended) return;
     await db.delete('meta', 'rest'); window.scrollTo(0, 0);
   });
   const del = useAction(async () => {
@@ -113,7 +119,7 @@ function Session({ s, g, today }) {
     ${list.map(ex => html`<${Exercise} key=${ex.id} s=${s} ex=${ex} list=${list} sets=${sets} before=${before} g=${g} open=${open} />`)}
     <${Card}><${Area} label="Notes" maxlength="2000" value=${text} onValue=${v => { setText(v); notes.change(v); }} /><${SaveState} state=${notes.state} /></${Card}>
     <${ErrorNote} error=${finish.error ?? del.error} />
-    ${open ? html`<${Button} kind="main" busy=${finish.busy} onClick=${finish.run}>Finish session</${Button}>` : html`<${Button} onClick=${() => setDay(true)}>Change the day</${Button}>`}
+    ${open ? ask && wrong.length ? html`<div ref=${intoView}><${Note} tone="warn" title=${`${plural(wrong.length, 'set')} ${wrong.length === 1 ? 'isn’t' : 'aren’t'} finished`} actions=${html`<${Button} kind="small main" onClick=${() => { setAsk(false); document.querySelector(`.set input[aria-label^="${CSS.escape(called(wrong[0]))}"]`)?.focus(); }}>Go back to ${wrong.length === 1 ? 'it' : 'them'}</${Button}><${Button} kind="small" busy=${finish.busy} onClick=${() => finish.run(wrong.map(x => x.id))}>Finish without ${wrong.length === 1 ? 'it' : 'them'}</${Button}>`}><ul>${wrong.map(x => html`<li key=${x.id}>${called(x)}. ${setProblem(x)}</li>`)}</ul></${Note}></div>` : html`<${Button} kind="main" busy=${finish.busy} onClick=${() => finish.run()}>Finish session</${Button}>` : html`<${Button} onClick=${() => setDay(true)}>Change the day</${Button}>`}
     <${Button} kind="danger" busy=${del.busy} onClick=${del.run}>${sure ? 'Tap again to delete it and its sets' : 'Delete session'}</${Button}>
     ${open && html`<${RestBar} />`}${day && html`<${DaySheet} s=${s} onClose=${() => setDay(false)} />`}`;
 }
@@ -129,7 +135,7 @@ function DaySheet({ s, onClose }) {
 function Exercise({ s, ex, list, sets, before, g, open }) {
   const mine = sets.filter(x => x.exerciseId === ex.id), history = useMemo(() => past(before, g.sets, ex.id), [before, g.sets, ex.id]), first = suggest(ex, history, { phase: s.phase, blockId: s.blockId, old: g.old[ex.id] ?? null }), low = Math.min(8, ...slots(ex).filter(x => x.reps).map(x => x.reps[0]));
   const tries = mine.filter(x => x.kind === 'find'), found = tries.filter(x => x.done && judge(x, low) === 'found').at(-1), tip = found && first.kind === 'find' ? { ...first, weight: found.weight } : first;
-  const lines = slots(ex), all = [...lines, ...mine.filter(x => x.n >= lines.length && x.kind !== 'find').map(x => ({ n: x.n, kind: x.kind, reps: lines.at(-1)?.reps ?? null, want: null, failure: false }))], [next, setNext] = useState(null);
+  const lines = slots(ex), all = linesOf(ex, mine), [next, setNext] = useState(null);
   const more = useAction(() => { const n = Math.max(all.length, ...all.map(x => x.n + 1)), kind = lines.findLast?.(x => !isWarm(x))?.kind ?? 'work'; return db.update('gymSets', `${s.id}|${ex.id}|${n}`, old => old ?? { date: s.date, session: s.id, exerciseId: ex.id, n, kind, weight: null, reps: null, left: null, failure: false, done: false, at: null }); });
   const logged = (x, now) => {
     setNext(null); if (!open) return;
@@ -137,7 +143,7 @@ function Exercise({ s, ex, list, sets, before, g, open }) {
     if (rest.next) setNext(rest.next); else db.put('meta', { id: 'rest', startedAt: now, seconds: rest.seconds, upTo: rest.upTo, set: x.id }).catch(console.error);
   };
   const undone = async id => { if ((await db.get('meta', 'rest'))?.set === id) await db.delete('meta', 'rest'); };
-  const row = (line, extra = {}) => html`<${SetRow} key=${`${ex.id}|${line.n}`} s=${s} ex=${ex} line=${line} set=${mine.find(x => x.n === line.n)} onDone=${logged} onUndo=${undone} ...${extra} />`;
+  const row = (line, extra = {}) => html`<${SetRow} key=${`${ex.id}|${line.n}|${open}`} s=${s} ex=${ex} line=${line} set=${mine.find(x => x.n === line.n)} onDone=${logged} onUndo=${undone} ...${extra} />`;
   return html`<${Card} class="lift"><div><h2>${ex.name}</h2><p class="target-text">${targetText(ex)}</p>${ex.notes && html`<p class="muted small-text">${ex.notes}</p>`}</div>
     <div class=${`tip ${first.kind}`}>${tip.weight != null && first.kind !== 'find' && html`<b>${tip.weight ? kg(tip.weight) : 'Bodyweight'}</b>`}<p>${first.why}</p>${first.lighter && html`<p>10% less is ${kg(first.lighter)}.</p>`}</div>
     ${history[0] && html`<p class="muted small-text">Last time, ${formatDay(history[0].date, short)}: ${lastText(history[0])}.</p>`}
@@ -154,14 +160,13 @@ function Exercise({ s, ex, list, sets, before, g, open }) {
 function SetRow({ s, ex, line, set, name, fill, onDone, onUndo }) {
   const show = v => v == null ? '' : String(v), warm = isWarm(line), id = `${s.id}|${ex.id}|${line.n}`;
   const [f, setF] = useState(() => ({ weight: show(set?.weight), reps: show(set?.reps), left: show(set?.left), done: !!set?.done, at: set?.at ?? null })), [error, setError] = useState(null), last = useRef(0), now = useRef(f); now.current = f;
-  const auto = useAutosave(v => db.putNow('gymSets', v)), record = x => { const r = { id, createdAt: set?.createdAt, date: s.date, session: s.id, exerciseId: ex.id, n: line.n, kind: line.kind, weight: number(x.weight), reps: number(x.reps), left: line.failure ? 0 : number(x.left), failure: !!line.failure, at: x.at }; return { ...r, done: x.done && complete(r) }; };
+  const auto = useAutosave(v => db.putNow('gymSets', v)), record = x => { const r = { id, createdAt: set?.createdAt, date: s.date, session: s.id, exerciseId: ex.id, n: line.n, kind: line.kind, weight: number(x.weight), reps: number(x.reps), left: line.failure ? 0 : number(x.left), failure: !!line.failure, at: x.at }; return { ...r, done: x.done && !setProblem(r) }; };
   const put = patch => { const n = { ...now.current, ...patch }; now.current = n; setF(n); setError(null); const r = record(n); auto.change(r); return r; };
-  const done = record(f).done;
+  const r = record(f), done = r.done, bad = error ?? (f.done ? setProblem(r) : null); // a done set changed to something wrong isn't done until it's put right
   const tap = () => {
     const t = Date.now(), f = now.current; if (t - last.current < 500) return; last.current = t;
     if (record(f).done) { put({ done: false, at: null }); auto.flush(); onUndo(id); return; }
-    const x = { ...f, weight: f.weight.trim() || show(fill.weight), reps: f.reps.trim() || (warm ? show(fill.reps) : '') }, w = number(x.weight), r = number(x.reps), l = number(x.left);
-    const wrong = warm ? null : w === null ? 'Add the weight. 0 means bodyweight.' : w > 600 ? 'That weight looks wrong. Check it.' : r === null || r % 1 || r > 200 ? 'Add how many reps you did.' : !line.failure && (l === null || l % 1 || l > 30) ? 'Add reps left: how many more you could have done. 0 means none.' : null;
+    const x = { ...f, weight: f.weight.trim() || show(fill.weight), reps: f.reps.trim() || (warm ? show(fill.reps) : '') }, wrong = setProblem(record(x), true);
     if (wrong) { setError(wrong); return; }
     const at = new Date().toISOString(), rec = put({ ...x, done: true, at }); auto.flush(); onDone(rec, at);
   };
@@ -169,7 +174,7 @@ function SetRow({ s, ex, line, set, name, fill, onDone, onUndo }) {
   const range = line.reps ? line.reps[0] === line.reps[1] ? show(line.reps[0]) : line.reps.join('-') : '';
   return html`<div class=${`set ${done ? 'done' : ''}`}><span>${name}</span>${box('weight', 'weight in kg', show(fill.weight), 'decimal')}${box('reps', 'reps', warm ? show(fill.reps) : range, 'numeric')}${warm ? html`<span></span>` : line.failure ? html`<span class="fail">to failure</span>` : box('left', 'reps left', line.want ? show(line.want) : '1-2', 'numeric')}
       <button type="button" class="tick" role="checkbox" aria-checked=${done ? 'true' : 'false'} aria-label=${`${ex.name}, ${name}, done`} onClick=${tap}><${Icon} name="tick" /></button></div>
-    ${(error || auto.state.length > 10) && html`<p class="advice bad-text" role="alert">${error ?? auto.state}</p>`}`;
+    ${(bad || auto.state.length > 10) && html`<p class="advice bad-text" role="alert">${bad ?? auto.state}</p>`}`;
 }
 
 function RestBar() {

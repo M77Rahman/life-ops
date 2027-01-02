@@ -1,11 +1,10 @@
-import { html, useState, useEffect, useRef, useAction, useDraft, useTyping, Card, Button, Field, FilePick, Area, Select, Sheet, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useEffect, useRef, useAction, useDraft, useTyping, Card, Button, Field, FilePick, Area, Select, Sheet, ErrorNote, Icon, Remove } from '../ui/kit.js';
 import { Photo } from '../ui/photo.js';
 import { db, req } from '../core/db.js';
 import { saveSizes, dropPhotos } from '../core/photos.js';
 import { isDay } from '../core/dates.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { MAX_PHOTOS, photoIds, fullDay } from '../logic/life.js';
-import { Remove } from './money-ui.js';
 
 const clean = ids => dropPhotos(ids).catch(e => console.error(e));
 

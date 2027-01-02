@@ -1,4 +1,4 @@
-import { html, useState, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Area, Chips, Sheet, Switch, Note, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Area, Chips, Sheet, Switch, Note, ErrorNote, Icon, Remove } from '../ui/kit.js';
 import { db, req } from '../core/db.js';
 import { addDays, isDay, formatDay, mondayOf, daysBetween } from '../core/dates.js';
 import { UserError, uid, plural } from '../core/util.js';
@@ -187,12 +187,12 @@ function TeacherSheet({ log, today, onClose }) {
     });
     await close();
   });
-  const del = useAction(async () => { await db.tx(['teacherLog', 'notes'], 'readwrite', async t => { await req(t.objectStore('teacherLog').delete(log.id)); await req(t.objectStore('notes').delete(`teacher|${log.id}`)); }); await close(); });
+  const del = async () => { await db.tx(['teacherLog', 'notes'], 'readwrite', async t => { await req(t.objectStore('teacherLog').delete(log.id)); await req(t.objectStore('notes').delete(`teacher|${log.id}`)); }); await close(); };
   if (!f) return null;
   return html`<${Sheet} title=${log ? 'Edit lesson' : 'Log a lesson'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="What your teacher heard" hint="Pages or surahs" maxlength="300" value=${f.heard} onInput=${e => draft.set({ heard: e.target.value })} />
     <${Area} label="What they said (optional)" value=${f.said} onValue=${v => draft.set({ said: v })} />
     <${Area} label="What to work on (optional)" value=${f.work} onValue=${v => draft.set({ work: v })} />
     <${Field} label="Day" type="date" max=${today} value=${f.date} onInput=${e => draft.set({ date: e.target.value })} />
-    <${ErrorNote} error=${save.error ?? del.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${log && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Delete</${Button}>`}<p class="muted">Lessons also show in your journal on that day.</p></form></${Sheet}>`;
+    <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${log && html`<${Remove} run=${del} />`}<p class="muted">Lessons also show in your journal on that day.</p></form></${Sheet}>`;
 }

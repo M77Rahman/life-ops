@@ -1,17 +1,23 @@
-import { html, useState, useLive, useAction, useDraft, Button, Field, Chips, Select, Sheet, ErrorNote, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useAction, useDraft, Button, Field, Chips, Select, Sheet, ErrorNote, Remove, Icon } from '../ui/kit.js';
 import { db, req } from '../core/db.js';
 import { isDay } from '../core/dates.js';
 import { UserError, uid } from '../core/util.js';
 import { dayName } from '../logic/tasks.js';
 import { addMonths, monthName } from '../logic/mind.js';
-import { FAMILY, categoriesFrom, toPence, signed, typed, sameKey, toSort, possiblePairs, unpair, canPair } from '../logic/money.js';
+import { FAMILY, categoriesFrom, toPence, signed, typed, sameKey, toSort, possiblePairs, unpair, canPair, homeless, backToSort } from '../logic/money.js';
 
 const STORES = ['accounts', 'categories', 'transactions', 'importBatches', 'budgets', 'bills', 'pots', 'potBalances', 'investments', 'cars', 'carEntries', 'zakat', 'netWorth', 'weeklyReviews', 'settings'];
 export const WORDS = 'transferWords';
+// Lines left behind by a car deleted before 0.11.0, or in a backup from then, are shown as unsorted here.
+// They're saved that way when the app next opens, and not while you're looking, when a car may be a moment behind.
+export const freeLines = () => db.tx(['transactions', 'cars'], 'readwrite', async t => {
+  const all = s => req(t.objectStore(s).getAll()), [txs, cars] = [await all('transactions'), await all('cars')], now = homeless(txs, cars);
+  for (const [i, x] of txs.entries()) if (now[i] !== x) await db.change(t, 'transactions', x.id, backToSort);
+});
 // Everything in Money, read together so the sums always agree with each other.
 export const useMoney = () => useLive(async () => {
   const d = Object.fromEntries(await db.tx(STORES, 'readonly', t => Promise.all(STORES.map(async s => [s, await req(t.objectStore(s).getAll())])))), set = id => d.settings.find(s => s.id === id)?.value;
-  return { ...d, txs: d.transactions, categories: categoriesFrom(d.categories), reviews: d.weeklyReviews.filter(r => r.kind === 'money'), snaps: d.netWorth.sort((a, b) => a.month.localeCompare(b.month)), target: set('moneyTarget') ?? null, zakatSet: set('zakat') ?? null, layouts: set('csvLayouts') ?? {}, words: (set(WORDS) ?? []).map(w => w.text) };
+  return { ...d, txs: homeless(d.transactions, d.cars), categories: categoriesFrom(d.categories), reviews: d.weeklyReviews.filter(r => r.kind === 'money'), snaps: d.netWorth.sort((a, b) => a.month.localeCompare(b.month)), target: set('moneyTarget') ?? null, zakatSet: set('zakat') ?? null, layouts: set('csvLayouts') ?? {}, words: (set(WORDS) ?? []).map(w => w.text) };
 }, STORES);
 export const shownCats = categories => categories.filter(c => !c.gone);
 export const catName = (categories, id) => categories.find(c => c.id === id)?.name ?? null;
@@ -19,11 +25,6 @@ export const catName = (categories, id) => categories.find(c => c.id === id)?.na
 export const amount = (text, what = 'the amount') => { const p = toPence(text); if (p === null) throw new UserError(`Write ${what} in pounds and pence, like 12.50.`); return p; };
 export const pastDay = (d, today) => { if (!isDay(d) || d > today) throw new UserError('Choose today or an earlier day.'); return d; };
 export const Money = ({ label = 'Amount', value, onValue, ...p }) => html`<${Field} label=${label} inputmode="decimal" placeholder="0.00" value=${value} onInput=${e => onValue(e.target.value)} ...${p} />`;
-// Deletes on the second tap.
-export function Remove({ run, children = 'Delete', sure = 'Tap again to delete' }) {
-  const [ask, setAsk] = useState(false), go = useAction(async () => { if (!ask) { setAsk(true); return; } await run(); });
-  return html`<${ErrorNote} error=${go.error} /><${Button} kind="danger" busy=${go.busy} onClick=${go.run}>${ask ? sure : children}</${Button}>`;
-}
 // A form in a pop-up: `check` turns what's typed into the saved record, or throws what's wrong.
 export function Form({ title, name, start, save, onClose, children, remove }) {
   const draft = useDraft(name, start), close = async () => { await draft.clear(); onClose(); }, go = useAction(async () => { await save(draft.form); await close(); });

@@ -1,4 +1,4 @@
-import { html, useState, useAction, useWrites, Card, Button, Field, Select, Chips, ErrorNote } from '../ui/kit.js';
+import { html, useState, useAction, useWrites, Card, Button, Field, Select, Chips, ErrorNote, Remove } from '../ui/kit.js';
 import { db, req } from '../core/db.js';
 import { UserError, uid } from '../core/util.js';
 import { EVERY, HOW, contactId, nudge, fullDay } from '../logic/life.js';
@@ -25,8 +25,8 @@ export function PersonSheet({ p, d, today, onClose }) {
     ${p && html`<${History} p=${p} d=${d} today=${today} />`}`}</${Form}>`;
 }
 function History({ p, d, today }) {
-  const { go, error } = useWrites(), [date, setDate] = useState(today), [how, setHow] = useState('called'), list = d.log.filter(c => c.personId === p.id).sort((a, b) => b.date.localeCompare(a.date));
+  const [date, setDate] = useState(today), [how, setHow] = useState('called'), list = d.log.filter(c => c.personId === p.id).sort((a, b) => b.date.localeCompare(a.date));
   const add = useAction(async () => { pastDay(date, today); await db.put('contactLog', { id: contactId(date, p.id, how), date, personId: p.id, how }); });
   return html`<details><summary>Add another day</summary><div class="stack"><${Chips} label="What was it?" value=${how} options=${HOW} onChange=${setHow} /><${Field} label="Day" type="date" max=${today} value=${date} onInput=${e => setDate(e.target.value)} /><${ErrorNote} error=${add.error} /><${Button} busy=${add.busy} onClick=${add.run}>Add this day</${Button}></div></details>
-    ${list.length > 0 && html`<details><summary>Earlier</summary>${list.slice(0, 30).map(c => html`<div class="row" key=${c.id}><span class="row-text">${HOW.find(([h]) => h === c.how)[1]}<small>${fullDay(c.date)}</small></span><button type="button" class="btn small" aria-label=${`Remove ${fullDay(c.date)}`} onClick=${() => go(db.delete('contactLog', c.id))}>Remove</button></div>`)}</details>`}<${ErrorNote} error=${error} />`;
+    ${list.length > 0 && html`<details><summary>Earlier</summary>${list.slice(0, 30).map(c => html`<div class="row" key=${c.id}><span class="row-text">${HOW.find(([h]) => h === c.how)[1]}<small>${fullDay(c.date)}</small></span><${Remove} kind="small" label=${`Remove ${fullDay(c.date)}`} sure="Tap again" run=${() => db.delete('contactLog', c.id)}>Remove</${Remove}></div>`)}</details>`}`;
 }

@@ -1,7 +1,8 @@
-import { html, useState, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, InfoRow, Field, FilePick, Choice, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useAction, useDraft, useTyping, useWrites, Page, Card, Button, LinkRow, InfoRow, Field, FilePick, Choice, Chips, Sheet, Note, ErrorNote, Tick, Icon, Remove } from '../ui/kit.js';
 import { useDay } from '../ui/day.js';
 import { LineChart } from '../ui/chart.js';
 import { ListEditor, useList } from '../ui/text.js';
+import { Locked } from '../ui/locked.js';
 import { db, req } from '../core/db.js';
 import { addDays, isDay, formatDay, localDay } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
@@ -27,7 +28,7 @@ export function Body({ page, sub }) {
   if (page === 'food') return sub === 'edit' ? html`<${Page} title="Edit food ticks" back=${{ to: 'body/food', label: 'Food' }}><${ListEditor} id="foodList" start=${FOOD} label="Add a tick" empty="Nothing yet. Add what you want to tick every day." /></${Page}>`
     : html`<${FoodDay} key=${sub} day=${isDay(sub) && sub < today ? sub : today} today=${today} />`;
   if (PAGES[page]) return html`<${Page} title=${PAGES[page]} back=${page === 'old' ? { to: 'body/plan', label: 'Gym plan' } : back}>${
-    page === 'weight' ? html`<${Weight} today=${today} />` : page === 'calories' ? html`<${Calories} today=${today} />` : page === 'waist' ? html`<${Waist} today=${today} />` : page === 'photos' ? html`<${Photos} today=${today} />`
+    page === 'weight' ? html`<${Weight} today=${today} />` : page === 'calories' ? html`<${Calories} today=${today} />` : page === 'waist' ? html`<${Waist} today=${today} />` : page === 'photos' ? html`<${Locked} what="your progress photos"><${Photos} today=${today} /></${Locked}>`
     : page === 'stretch' ? html`<${Stretch} today=${today} />` : g && (page === 'performance' ? html`<${Performance} g=${g} today=${today} />` : page === 'history' ? html`<${GymHistory} g=${g} />` : page === 'plan' ? html`<${PlanPage} g=${g} today=${today} />` : html`<${OldWeights} g=${g} />`)}</${Page}>`;
   return html`<${Page} title="Body">${g && html`<${Main} g=${g} today=${today} />`}</${Page}>`;
 }
@@ -64,7 +65,7 @@ function readValue(kind, text) {
 const saveMeasure = (date, kind, value) => db.update('measures', measureId(date, kind), old => ({ ...old, date, kind, value }));
 
 function Quick({ kind, today, label, row }) {
-  const draft = useDraft(`measure.${kind}.${today}`, { text: '' }), save = useAction(async () => { await saveMeasure(lifeDay(), kind, readValue(kind, draft.form.text)); await draft.clear(); });
+  const draft = useDraft(`measure.${kind}.${today}`, { text: '' }), save = useAction(async () => { await saveMeasure(lifeDay(), kind, readValue(kind, draft.form.text)); await draft.again(); });
   const [edit, setEdit] = useState(false);
   if (row) return html`<div class="between"><p><b>${show(kind, row.value)}</b> today</p><button type="button" class="link" onClick=${() => setEdit(true)}>Change</button></div>${edit && html`<${MeasureSheet} kind=${kind} row=${row} today=${today} onClose=${() => setEdit(false)} />`}`;
   return draft.form && html`<form class="quick" onSubmit=${e => { e.preventDefault(); save.run(); }}><${Field} label=${label} inputmode=${KINDS[kind].mode} maxlength="8" value=${draft.form.text} onInput=${e => draft.set({ text: e.target.value })} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}></form><${ErrorNote} error=${save.error} />`;
@@ -80,11 +81,10 @@ function MeasureSheet({ kind, row, today, onClose }) {
       await db.change(t, 'measures', id, old => ({ ...old, date: f.date, kind, value })); if (row && row.id !== id) await req(os.delete(row.id));
     }); await close();
   });
-  const del = useAction(async () => { await db.delete('measures', row.id); await close(); });
   if (!f) return null;
   return html`<${Sheet} title=${row ? `Edit ${k.title}` : `Add ${k.title}`} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Day" type="date" value=${f.date} onInput=${e => draft.set({ date: e.target.value })} /><${Field} label=${k.label} hint=${k.hint} inputmode=${k.mode} maxlength="8" value=${f.text} onInput=${e => draft.set({ text: e.target.value })} />
-    <${ErrorNote} error=${save.error ?? del.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${row && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Delete</${Button}>`}</form></${Sheet}>`;
+    <${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${row && html`<${Remove} run=${async () => { await db.delete('measures', row.id); await close(); }} />`}</form></${Sheet}>`;
 }
 // Every entry of a kind, newest first. Tap one to change it.
 function Entries({ kind, rows, today, title, detail }) {
@@ -185,11 +185,19 @@ const removePhoto = async (row, pose) => {
 };
 function Photos({ today }) {
   const rows = useMeasures(), [date, setDate] = useState(today), [pose, setPose] = useState('front'), [open, setOpen] = useState(null);
-  const add = useAction(async (p, file) => { if (!isDay(date) || date > lifeDay()) throw new UserError('Choose today or an earlier day.'); await putPhoto(date, p, file); });
+  const [swap, setSwap] = useState(null); // a photo you've picked for a place that already has one: the old one stays until you say so
+  const add = useAction(async (p, file) => {
+    if (!isDay(date) || date > lifeDay()) throw new UserError('Choose today or an earlier day.');
+    if ((await db.get('measures', measureId(date, 'photos')))?.photos?.[p]) { setSwap({ date, pose: p, file }); return; }
+    await putPhoto(date, p, file);
+  });
+  const replace = useAction(async () => { await putPhoto(swap.date, swap.pose, swap.file); setSwap(null); });
+  useTyping(!!swap || add.busy || replace.busy);
   if (!rows) return null;
   const list = rows.filter(r => r.kind === 'photos').sort((a, b) => b.date.localeCompare(a.date)), now = list.find(r => r.date === date), mine = list.filter(r => r.photos[pose]), alt = (r, p) => `${POSES.find(([k]) => k === p)[1]}, ${formatDay(r.date, full)}`;
   return html`<p class="muted">Optional. They stay on this phone and in your backups. The place they were taken is removed.</p>
-    <${Card} title="Add photos"><${Field} label="Day" type="date" value=${date} onInput=${e => setDate(e.target.value)} /><div class="three">${POSES.map(([k, t]) => html`<${FilePick} key=${k} accept="image/*" busy=${add.busy} onFile=${f => add.run(k, f)}>${now?.photos[k] ? `${t}, again` : t}</${FilePick}>`)}</div>${add.busy && html`<p class="muted" role="status">Saving…</p>`}<${ErrorNote} error=${add.error} /></${Card}>
+    <${Card} title="Add photos"><${Field} label="Day" type="date" value=${date} onInput=${e => setDate(e.target.value)} /><div class="three">${POSES.map(([k, t]) => html`<${FilePick} key=${k} accept="image/*" busy=${add.busy || replace.busy} onFile=${f => add.run(k, f)}>${now?.photos[k] ? `${t}, again` : t}</${FilePick}>`)}</div>${(add.busy || replace.busy) && html`<p class="muted" role="status">Saving…</p>`}
+      ${swap && html`<${Note} tone="warn" title=${`Replace the ${swap.pose} photo?`} actions=${html`<${Button} kind="small main" busy=${replace.busy} onClick=${replace.run}>Replace it</${Button}><${Button} kind="small" onClick=${() => setSwap(null)}>Keep the old one</${Button}>`}>You already have one for ${formatDay(swap.date, full)}. Replacing it deletes it for good.</${Note}>`}<${ErrorNote} error=${add.error ?? replace.error} /></${Card}>
     ${list.length > 1 && html`<${Card} title="First and latest"><${Choice} label="Which view" value=${pose} options=${POSES} onChange=${setPose} />${mine.length > 1 ? html`<div class="pair">${[mine.at(-1), mine[0]].map(r => html`<figure key=${r.id}><${Photo} key=${r.photos[pose]} id=${r.photos[pose]} alt=${alt(r, pose)} /><figcaption>${formatDay(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}</figcaption></figure>`)}</div>` : html`<p class="muted">Add this view on two days to compare them.</p>`}</${Card}>`}
     ${list.map(r => html`<${Card} key=${r.id} title=${formatDay(r.date, full)}><div class="three">${POSES.filter(([k]) => r.photos[k]).map(([k, t]) => html`<button type="button" class="thumb" key=${k} aria-label=${`Open ${alt(r, k)}`} onClick=${() => setOpen([r.id, k])}><${Photo} key=${r.photos[k]} id=${r.photos[k]} alt="" /><small>${t}</small></button>`)}</div></${Card}>`)}
     ${open && html`<${PhotoSheet} key=${open.join()} row=${list.find(r => r.id === open[0])} pose=${open[1]} alt=${alt} onClose=${() => setOpen(null)} />`}`;
@@ -229,9 +237,8 @@ function CardioSheet({ row, today, ramadan, onClose }) {
     const m = number(f.minutes); if (m === null || m % 1 || m < 1 || m > 600) throw new UserError('Minutes should be a whole number from 1 to 600.');
     await db.update('cardio', f.id, old => ({ ...old, date: f.date, kind: f.kind, minutes: m, notes: f.notes.trim() })); await close();
   });
-  const del = useAction(async () => { await db.delete('cardio', row.id); await close(); });
   if (!f) return null;
   return html`<${Sheet} title=${row ? 'Edit cardio' : 'Log cardio'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Chips} label="What" value=${f.kind} options=${CARDIO} onChange=${v => draft.set({ kind: v })} /><div class="pair"><${Field} label="Minutes" inputmode="numeric" maxlength="3" value=${f.minutes} onInput=${e => draft.set({ minutes: e.target.value })} /><${Field} label="Day" type="date" value=${f.date} onInput=${e => draft.set({ date: e.target.value })} /></div>
-    <${Field} label="Notes (optional)" maxlength="200" value=${f.notes} onInput=${e => draft.set({ notes: e.target.value })} /><${ErrorNote} error=${save.error ?? del.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${row && html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Delete</${Button}>`}</form></${Sheet}>`;
+    <${Field} label="Notes (optional)" maxlength="200" value=${f.notes} onInput=${e => draft.set({ notes: e.target.value })} /><${ErrorNote} error=${save.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>${row && html`<${Remove} run=${async () => { await db.delete('cardio', row.id); await close(); }} />`}</form></${Sheet}>`;
 }

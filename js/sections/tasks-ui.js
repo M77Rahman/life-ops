@@ -22,7 +22,9 @@ export function TaskRow({ task, today, onOpen, showDate }) {
 // task = null for a new one.
 export function TaskSheet({ task, today, areas, onClose, startDate = today }) {
   const draft = useDraft(task ? `task.${task.id}` : 'task.new', task ? { ...task, pinned: task.pinnedOn === today }
-    : { id: uid(), title: '', area: '', priority: 2, date: startDate, minutes: null, pinned: false });
+    : { id: uid(), title: '', area: '', priority: 2, date: startDate, minutes: null, pinned: false },
+    // A new task left half-typed on an earlier day is for now, not for the day you started typing.
+    v => !task && v.date && v.date < today ? { ...v, date: startDate } : v);
   const f = draft.form;
   const close = async () => { await draft.clear(); onClose(); };
   const save = useAction(async () => {

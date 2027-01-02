@@ -1,5 +1,5 @@
 import { h } from '../../vendor/preact.js';
-import { useState, useEffect, useRef, useCallback, useMemo } from '../../vendor/preact-hooks.js';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from '../../vendor/preact-hooks.js';
 import htm from '../../vendor/htm.js';
 import { icon } from './icons.js';
 import { UserError } from '../core/util.js';
@@ -7,7 +7,7 @@ import { typing } from '../core/updates.js';
 import { db } from '../core/db.js';
 
 export const html = htm.bind(h);
-export { useState, useEffect, useRef, useCallback, useMemo };
+export { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo };
 
 // Re-reads whenever one of `stores` changes. undefined until the first read.
 export function useLive(read, stores, deps = []) {
@@ -120,21 +120,31 @@ export const SaveState = ({ state }) => html`<p class="save-state" role="status"
 // A form that survives the app closing. Kept in `meta`: this phone only, until you
 // save or discard it. undefined while loading. `dirty` = there's something to lose.
 const words = f => JSON.stringify({ ...f, id: null });
-export function useDraft(key, start) {
-  const id = `draft.${key}`, first = useRef(start).current, [form, setForm] = useState(), [restored, setRestored] = useState(false);
+// `refresh(form, savedAt)` can bring an old draft up to date when it's opened again.
+export function useDraft(key, start, refresh = f => f) {
+  const id = `draft.${key}`, now = useRef(), first = useRef(start), [form, setForm] = useState(), [restored, setRestored] = useState(false);
+  now.current = start;
   const auto = useAutosave(value => db.putNow('meta', { id, value }));
   useEffect(() => {
     let live = true;
-    db.get('meta', id).then(d => { if (live) { setForm(d?.value ?? first); setRestored(!!d); } });
+    db.get('meta', id).then(d => { if (live) { first.current = now.current; setForm(d ? refresh(d.value, d.updatedAt) : first.current); setRestored(!!d); } });
     return () => { live = false; };
   }, [key]);
   const touched = useRef(false);
   useTyping(touched.current);
-  const gone = useRef(false);
+  // Typing that arrives while it's being cleared, or after it's closed, would bring the draft back.
+  const shut = useRef(false), left = useRef(false);
+  useLayoutEffect(() => () => { left.current = true; }, []); // at once: other tidying up waits a moment
   return {
-    form, restored, dirty: !!form && words(form) !== words(first),
-    set: patch => { if (gone.current) return; touched.current = true; setForm(f => { const n = { ...f, ...(typeof patch === 'function' ? patch(f) : patch) }; auto.change(n); return n; }); },
-    clear: async () => { gone.current = true; touched.current = false; auto.flush(); await db.delete('meta', id); },
+    form, restored, dirty: !!form && words(form) !== words(first.current),
+    set: patch => { if (shut.current || left.current) return; touched.current = true; setForm(f => { const n = { ...f, ...(typeof patch === 'function' ? patch(f) : patch) }; auto.change(n); return n; }); },
+    // For a form that's about to close.
+    clear: async () => {
+      shut.current = true; auto.flush();
+      try { await db.delete('meta', id); touched.current = false; first.current = now.current; setForm(first.current); setRestored(false); } finally { shut.current = false; }
+    },
+    // For a form that stays on screen: it starts afresh at once, from `next` if it's given, and what's typed from then on is kept.
+    again: async next => { auto.flush(); touched.current = false; first.current = next ?? now.current; setForm(first.current); setRestored(false); await db.delete('meta', id); },
   };
 }
 
@@ -153,6 +163,14 @@ export function Sheet({ title, draft, dirty = draft?.dirty, onClose, children })
         <button type="button" class="btn small main" ref=${keep} onClick=${() => setAsk(false)}>Keep editing</button>
         <button type="button" class="btn small danger" onClick=${discard}>Discard</button></div></div>`}</div>
     ${draft?.restored && html`<${Note}>Picked up where you left off.</${Note}>`}${children}</div></dialog>`;
+}
+
+export const intoView = el => el?.scrollIntoView({ block: 'center' }); // as a ref: for a question that could open off the screen
+
+// Deletes on the second tap. `label` is for a screen reader, where the button alone doesn't say what it deletes.
+export function Remove({ run, children = 'Delete', sure = 'Tap again to delete', kind = 'danger', label }) {
+  const [ask, setAsk] = useState(false), go = useAction(async () => { if (!ask) { setAsk(true); return; } try { await run(); } finally { setAsk(false); } });
+  return html`<${ErrorNote} error=${go.error} /><${Button} kind=${kind} busy=${go.busy} aria-label=${label && `${ask ? `${sure}: ` : ''}${label}`} onClick=${go.run}>${ask ? sure : children}</${Button}>`;
 }
 
 // For quick taps: every tap is saved, none are skipped while another is saving.

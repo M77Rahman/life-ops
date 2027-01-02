@@ -1,13 +1,14 @@
-import { html, useState, useEffect, useLive, useAction, useAutosave, useDraft, Card, Button, LinkRow, Field, Chips, Sheet, Note, ErrorNote } from '../ui/kit.js';
+import { html, useState, useEffect, useStore, useLive, useAction, useAutosave, useDraft, Card, Button, LinkRow, Field, Chips, Sheet, Note, ErrorNote, Remove, intoView } from '../ui/kit.js';
 import { useNow } from '../ui/day.js';
+import { Locked, LockedPart } from '../ui/locked.js';
 import { db } from '../core/db.js';
+import { lock } from '../core/lock.js';
 import { isDay, isTime, localTime, formatDay, addDays } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { at } from '../logic/day.js';
 import { BORED, RESULTS, PLACES, TRIGGERS, TIMER, isDaily, clean, timeLeft, clock, openUrge, suggest, needsHabit, resisted } from '../logic/habits.js';
 import { useIdeas } from './ideas.js';
-const intoView = el => el?.scrollIntoView({ block: 'center' });
 
 const breaking = habits => habits.filter(h => !isDaily(h) && !h.archived);
 const begin = async habit => {
@@ -35,8 +36,10 @@ export function Urge({ data, today }) {
     <${Card} class="rows"><${LinkRow} to="habits/urges" title="Urges" detail="Everything you’ve logged" /></${Card}>`;
 }
 
-// The ten minutes. Everything you tap is saved as you go, so closing the app loses nothing.
+// The ten minutes. Everything you tap is saved as you go, so closing the app loses nothing. It opens without
+// the passcode, so while it's locked it never names a habit, a swap or anything you've logged before.
 function Ride({ urge, data, onDone }) {
+  useStore(lock);
   const [u, setU] = useState(urge), now = useNow(1000), left = timeLeft(u, now), auto = useAutosave(v => db.putNow('urges', v)), mine = breaking(data.habits), h = mine.find(x => x.id === u.habitId);
   const vision = useLive(async () => (await db.get('settings', 'vision'))?.value ?? '', ['settings']), ideas = useIdeas('boredomMenu', BORED), [turn, setTurn] = useState(0);
   const set = patch => setU(v => { const n = { ...v, ...patch }; auto.change(n); return n; });
@@ -46,18 +49,22 @@ function Ride({ urge, data, onDone }) {
     if (needsHabit(data.habits, { result, habitId })) { setAsk(true); return; }
     auto.flush(); await db.putNow('urges', { ...u, habitId, result, endedAt: new Date().toISOString() }); onDone(u.id);
   });
-  const drop = useAction(async () => { auto.flush(); await db.delete('urges', u.id); location.hash = '#/today'; });
+  const drop = async () => { auto.flush(); await db.delete('urges', u.id); location.hash = '#/today'; };
+  const [hide, setHide] = useState(lock.locked && typed(u)); useEffect(() => setHide(lock.locked && typed(u)), [lock.locked]); // typed before it locked
   const quick = ideas?.filter(i => i.minutes === 5) ?? [], idea = quick[turn % quick.length];
   return html`<section class="timer" role="timer" aria-label=${left ? `${clock(left)} left` : 'Ten minutes done'}><b>${clock(left)}</b><span>${left ? 'Wait this out. Decide when it ends.' : 'Ten minutes done. How is it now?'}</span><div class="bar"><div style=${{ width: `${(1 - left / TIMER) * 100}%` }}></div></div></section>
     ${vision !== undefined && (vision ? html`<p class="vision still">${vision}</p>` : html`<a class="btn" href="#/today">Write your vision on Today</a>`)}
-    ${mine.length > 0 && html`<${Card}><${Chips} label="What’s the pull?" value=${u.habitId} options=${mine.map(x => [x.id, x.name])} onChange=${v => set({ habitId: v === u.habitId ? null : v })} /></${Card}>`}
-    <${Card} title="Do this instead">${h && html`<p class="swap">${h.replacement || html`<span class="muted">No swap for this yet. Add one later under Replacement pairs.</span>`}</p>`}
+    ${mine.length > 0 && !lock.locked && html`<${Card}><${Chips} label="What’s the pull?" value=${u.habitId} options=${mine.map(x => [x.id, x.name])} onChange=${v => set({ habitId: v === u.habitId ? null : v })} /></${Card}>`}
+    <${Card} title="Do this instead">${h && !lock.locked && html`<p class="swap">${h.replacement || html`<span class="muted">No swap for this yet. Add one later under Replacement pairs.</span>`}</p>`}
       ${idea && html`<p class="idea">${idea.text}</p>`}<div class="pair">${quick.length > 1 ? html`<${Button} kind="small" onClick=${() => setTurn(turn + 1)}>Another idea</${Button}>` : html`<span></span>`}<a class="btn small" href="#/habits/bored">Boredom menu</a></div></${Card}>
-    <${Card} title="Log it"><small>Started at ${localTime(new Date(u.startedAt))}</small><${Details} f=${u} set=${set} urges=${data.urges} /></${Card}>
+    ${mine.length > 0 && lock.locked && !hide && html`<${LockedPart} text="Unlock to see your habits and swaps" what="your habits and swaps" />`}
+    <${Card} title="Log it"><small>Started at ${localTime(new Date(u.startedAt))}</small>${hide && lock.locked ? html`<${LockedPart} text="Unlock to see what you logged" what="what you logged" />` : html`<${Details} f=${u} set=${set} urges=${lock.locked ? [] : data.urges} />`}</${Card}>
     <${Card} title="How did it end?"><div class="stack">${RESULTS.map(([v, t]) => html`<${Button} key=${v} kind=${v === 'gave' ? '' : 'main'} busy=${end.busy} onClick=${() => end.run(v)}>${t}</${Button}>`)}</div>
-      ${ask && html`<div role="alert" ref=${intoView}><${Chips} label="Which one did you give in to?" value=${null} options=${mine.map(x => [x.id, x.name])} onChange=${v => end.run('gave', v)} /></div>`}<${ErrorNote} error=${end.error ?? drop.error} /></${Card}>
-    <${Button} onClick=${drop.run} busy=${drop.busy}>Started by mistake</${Button}>`;
+      ${ask && html`<div role="alert" ref=${intoView}><${Locked} what="your habits, to say which one" suggest=${false}><${Chips} label="Which one did you give in to?" value=${null} options=${mine.map(x => [x.id, x.name])} onChange=${v => end.run('gave', v)} /></${Locked}></div>`}<${ErrorNote} error=${end.error} /></${Card}>
+    <${Remove} kind="" sure="Tap again to remove it" run=${drop}>Started by mistake</${Remove}>`;
 }
+
+const typed = u => !!(u.place || u.trigger || u.strength);
 
 // Place, trigger and strength. Tap a suggestion or type your own.
 const Details = ({ f, set, urges }) => html`${[['place', 'Place', PLACES], ['trigger', 'Trigger', TRIGGERS]].map(([k, label, start]) => html`<div key=${k} class="stack"><${Field} label=${label} maxlength="100" value=${f[k]} onInput=${e => set({ [k]: e.target.value })} />
@@ -65,8 +72,9 @@ const Details = ({ f, set, urges }) => html`${[['place', 'Place', PLACES], ['tri
   <div class="field"><span class="label">Strength</span><div class="scale" role="group" aria-label="Strength">${[1, 2, 3, 4, 5].map(n => html`<button type="button" key=${n} aria-pressed=${n === f.strength ? 'true' : 'false'} aria-label=${`Strength ${n} of 5`} onClick=${() => set({ strength: n === f.strength ? null : n })}>${n}</button>`)}</div><div class="between"><small>Faint</small><small>Very strong</small></div></div>`;
 
 function Ended({ u, data, today }) {
-  const h = data.habits.find(x => x.id === u.habitId), c = h && clean(h, data.urges, today), r = resisted(data.urges);
-  return html`<${Note} tone=${u.result === 'gave' ? 'warn' : 'good'} title=${u.result === 'gave' ? 'Logged. One slip, not two.' : 'You beat that one'}>${u.result === 'gave' ? 'What would have made it harder? Add that to the habit’s four laws while it’s fresh.' : `${r.beat} of ${plural(r.all, 'urge')} beaten so far.`}</${Note}>
+  useStore(lock);
+  const h = !lock.locked && data.habits.find(x => x.id === u.habitId), c = h && clean(h, data.urges, today), r = resisted(data.urges);
+  return html`<${Note} tone=${u.result === 'gave' ? 'warn' : 'good'} title=${u.result === 'gave' ? 'Logged. One slip, not two.' : 'You beat that one'}>${u.result === 'gave' ? 'What would have made it harder? Add that to the habit’s four laws while it’s fresh.' : lock.locked ? 'It’s saved.' : `${r.beat} of ${plural(r.all, 'urge')} beaten so far.`}</${Note}>
     ${c && !c.before && html`<${Card} title=${h.name}><div class="week three">${[['Current', c.current], ['Best', c.best], ['Total', c.total]].map(([t, n]) => html`<div key=${t}><b>${n}</b><small>${t}</small></div>`)}</div><p class="muted">Clean days</p></${Card}>`}
     ${h && html`<a class="btn" href=${`#/habits/habit/${h.id}`}>Open ${h.name}</a>`}<a class="btn main" href="#/today">Back to Today</a>`;
 }

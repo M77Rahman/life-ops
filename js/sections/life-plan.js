@@ -99,7 +99,7 @@ function MoneySheet({ p, pots, onClose }) {
 function Checklist({ p }) {
   const draft = useDraft(`check.${p.id}`, { id: uid(), text: '' }), { go, error } = useWrites(), [edit, setEdit] = useState(null), list = p.checklist ?? [], left = list.filter(i => !i.done).length;
   const items = fn => change(p.id, old => ({ ...old, checklist: fn(old.checklist ?? []) }));
-  const add = useAction(async () => { const { id, text } = draft.form; if (!text.trim()) throw new UserError('Write it first.'); await items(l => [...l.filter(i => i.id !== id), { id, text: text.trim(), done: false }]); draft.set({ id: uid(), text: '' }); });
+  const add = useAction(async () => { const { id, text } = draft.form; if (!text.trim()) throw new UserError('Write it first.'); await items(l => [...l.filter(i => i.id !== id), { id, text: text.trim(), done: false }]); await draft.again(); });
   if (!draft.form) return null;
   return html`<${Card}><div class="between"><h2>Checklist</h2>${list.length > 0 && html`<small>${left ? `${left} left` : 'All done'}</small>`}</div>
     ${list.length > 0 && html`<div>${list.map(i => html`<${Tick} key=${i.id} on=${i.done} label=${i.text} onChange=${v => go(items(l => l.map(x => x.id === i.id ? { ...x, done: v } : x)))} onOpen=${() => setEdit(i)} />`)}</div>`}

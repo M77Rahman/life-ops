@@ -12,9 +12,9 @@ import { SETS, getSet, nextItem, doneItems, dhikrPoints, FRIDAY, isFriday, SUNNA
 const root = new URL('../../', import.meta.url), ARABIC = /[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]/;
 const MARKS = {
   istighfar: '9ef913a347672f03', tasbih: '515a43a3ff4b2021', tahmid: '0cde81587afebd78', takbir: '0f55d2e0475912f3',
-  kursi: 'f1f9b8cd879ba4b0', baqarah: '7ca45162bbc74cfa', ikhlas: '985d651295fa9421', falaq: 'd8075a6cb23cbab6',
+  kursi: '0268b2d63284dd8e', baqarah: '87e232aac36d3937', ikhlas: '985d651295fa9421', falaq: 'd8075a6cb23cbab6',
   nas: 'f274b680e22518f7', sayyid: '6ce7fa31440bfc23', bismillah: '00d141afc6ac8c8d', bihamdihi: '01807d3530700f42',
-  talbiyah: '70f7fba79183c439', safa: '662f523cb6cd04f2', rabbana: '143072afc2c75e6b', safaAyah: 'f4b5b0480cc60e2d',
+  talbiyah: '70f7fba79183c439', safa: '662f523cb6cd04f2', rabbana: '78921bcb5915ac32', safaAyah: 'f4b5b0480cc60e2d',
 };
 
 // ---- Arabic ----

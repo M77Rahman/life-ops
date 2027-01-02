@@ -1,8 +1,8 @@
-import { db } from './db.js';
+import { db, req } from './db.js';
 import { UserError } from './util.js';
 
-// A screen lock, not encryption: it keeps someone holding the unlocked phone out
-// of Money, Journal and reflections. Kept in `meta`, so backups never contain it.
+// A screen lock, not encryption: it keeps someone holding the unlocked phone out of Money, Journal,
+// reflections, bad habits and progress photos. Kept in `meta`, so backups never contain it.
 const ROUNDS = 210_000;
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
 const b64 = b => btoa(String.fromCharCode(...b));
@@ -30,16 +30,24 @@ export function newRecoveryCode() {
 // 5 free tries, then a wait that doubles from 30 seconds up to an hour.
 export const waitAfter = fails => fails < 5 ? 0 : Math.min(3600, 30 * 2 ** (fails - 5)) * 1000;
 
-class Lock {
+const inApp = { get: () => db.get('meta', 'lock'), put: r => db.put('meta', r) };
+// The same record when the app can't open its data: read straight from the phone. The tries are still
+// counted there, or in memory if the phone is too full to write.
+export const onPhone = idb => ({
+  get: () => idb?.objectStoreNames.contains('meta') ? req(idb.transaction('meta').objectStore('meta').get('lock')) : null,
+  put: r => new Promise(ok => { try { const t = idb.transaction('meta', 'readwrite'); t.oncomplete = t.onabort = ok; t.objectStore('meta').put(r); } catch { ok(); } }),
+});
+export class Lock {
   record = null; open = false; hiddenAt = null; listeners = new Set();
+  constructor(store = inApp) { this.store = store; }
 
-  async load() { this.record = await db.get('meta', 'lock') ?? null; this.tell(); }
+  async load() { this.record = await this.store.get() ?? null; this.tell(); }
   get isSet() { return !!this.record; }
   get locked() { return this.isSet && !this.open; }
   get autoLockMinutes() { return this.record?.autoLockMinutes ?? 1; }
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   tell() { for (const fn of [...this.listeners]) fn(); }
-  async save(r) { await db.put('meta', { ...r, id: 'lock' }); this.record = r; this.tell(); }
+  async save(r) { await this.store.put({ ...r, id: 'lock' }); this.record = r; this.tell(); }
 
   checkNew(passcode) {
     if (!/^\d{4,12}$/.test(passcode)) throw new UserError('Use 4 to 12 digits.');
@@ -70,6 +78,8 @@ class Lock {
     await this.save({ ...this.record, fails: 0, waitUntil: 0 });
   }
 
+  // Only checks it's you, with the same limit on tries. Nothing is unlocked.
+  check(text, which) { return this.attempt(which === 'recovery' ? tidyCode(text) : text, which); }
   async unlock(passcode, now) { await this.attempt(passcode, 'passcode', now); this.open = true; this.tell(); }
   async recover(code, newPasscode, now) {
     this.checkNew(newPasscode);

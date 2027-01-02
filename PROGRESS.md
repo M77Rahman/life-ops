@@ -12,10 +12,15 @@
 | 8 Money, CSV import | Live. Phone problems are reported as they're found |
 | 9 Life | Live. Phone problems are reported as they're found |
 | 10 Sunday review, trends | Built and tested. Waiting for the final phone check |
+| Audit fixes, batch 1 (0.11.0) | Every High and Medium finding, the Quran marks, and three faults found while testing. Built and tested, waiting for the merge |
+| Audit fixes, batch 2 | Every Low finding. Starts after batch 1 is merged |
 
 ## Decisions
 - Plain JavaScript modules, Preact and htm, no build step: the files tested are the files served.
 - Passcode is a screen lock with a recovery code. It stays on the phone and is never in a backup. Backups can have a password.
+- The passcode also locks habits being broken, with their swaps and urge history, and progress photos. The urge button and "I'm struggling" always open, but show nothing logged before. The Scorecard stays open. If the app can't open its data, the rescue backup asks for the passcode too.
+- The cover in the app switcher is a popover, so it sits above an open form. An iPhone before iOS 17 gets the plain cover, which a form is drawn over.
+- Deleting takes two taps everywhere (`Remove` in `js/ui/kit.js`).
 - A day runs to 03:00, or Fajr if earlier (June and July). `lifeDay()` does this.
 - Prayer times default to Moonsighting Committee, editable per prayer.
 - Late salah keeps the streak. Missed breaks it, even if made up.
@@ -56,6 +61,10 @@
 - Money: `transactions` is the one list everything reads. Out is negative. Kinds: spend (money in of this kind is a refund), income, transfer, car, ignored. Transfers and car money are never spending or income.
 - Bank files: the layout is remembered per bank and per set of column names (`csvLayouts`), names only, never a line from the file. Duplicates are counted, not just looked up, by the bank's own date, amount and text (`from`), so edits don't bring a line back and two identical lines on one day both stay. Deleting a bank line marks it ignored. The plan is worked out again inside the save, so a double tap adds nothing twice.
 - A bank line joins a spend added by hand if the amount is the same and it's up to 5 days after (or 1 before). Opposite amounts in two own accounts within 3 days pair by themselves only if one line has a transfer word and only one name fits. Otherwise both keep counting and Sort asks "Possible transfer": yes pairs them (`pairOnly`, so the name isn't learnt), no is kept in `notPair`. When a pair is broken, a side that was only a transfer because of it counts again and goes back to Sort. Lines not sorted yet count as spending or income until they are.
+- A file with savings or pocket lines in it (`product`): those lines are moves of the user's own money, so they're transfers, except interest and a payment straight from a pocket. The closing balance comes from the main account's lines only. Choosing an old file again changes lines 0.10.0 brought in wrongly, but never one the user sorted.
+- An import remembers the balance it replaced, and undoing it puts that back unless it was changed since. Imports from before 0.11.0 didn't, so the app asks the user to check the balance.
+- A bill whose first date has passed asks whether to start from the next one or keep the late ones.
+- Deleting a car sends its bank lines back to Sort. Ones left behind by 0.10.0 are put right when the app opens (`freeLines`).
 - Dates in bank files are day first. 04/25 is refused, never swapped. More than 2 decimals round to the nearest penny, halves away from zero.
 - Saved (against the target) = pots, investments, things owned and unsold cars at what the user paid, less what partners put in. Not bank accounts, not debts. Net worth takes off debts and car shares owed.
 - A budget lasts until changed, from that month on. Bills on the 31st use the last day of short months.
@@ -74,7 +83,7 @@
 - The review is asked for on Sunday and until Wednesday if missed (`askedWeek`, shared with the spending review). Any past week can be written later. Finishing needs a weakness, an answer for each past change, and a change for next week if it isn't over.
 - Reviews are `weeklyReviews` `monday|week` (the spending review is `monday|money`); changes are `changes` `monday|change|1` or `2`. Finishing also writes a journal note with the same id.
 - Same weakness: consecutive weeks only, a week without a review ends the run. "Something else" is compared by its words. Three in a row asks for a system change.
-- Trends average the weeks that have a number and compare them with the same number of weeks before. Gaps in a chart are never joined. Patterns count, never claim a cause, use the last 12 weeks, and wait for 4 weeks with data.
+- Trends average the weeks that have a number and compare them with the same number of weeks before. For gym, learning and deep work, a week with nothing in it is a zero, but only after the first entry (`since` in `MEASURES`). Gaps in a chart are never joined. Patterns count, never claim a cause, use the last 12 weeks, and wait for 4 weeks with data.
 - Next week's shifts copy a day template, like Routine. A day changed by hand asks before it's replaced.
 - Today says only that a review is due or that there's a change for today, never the words.
 - Screen Time: the first 7 days from the first log are the baseline. The target drops 30 minutes at week 2, then every 2 weeks, until under 2 hours.
@@ -86,10 +95,10 @@
 - Time blocks starting before 03:00 belong to the night before. Editing a day never changes its template.
 
 ## Notes for the next session
-- Saving as you type: `useAutosave` for records, `useDraft` for forms. Both write through `db.putNow`, which keeps a copy in localStorage if the page closes first. Don't start a database write on `pagehide`: WebKit loses it, and it can block the next start.
+- Saving as you type: `useAutosave` for records, `useDraft` for forms. After a save, use `draft.clear()` if the form closes and `draft.again()` if it stays on screen. Both write through `db.putNow`, which keeps a copy in localStorage if the page closes first. Don't start a database write on `pagehide`: WebKit loses it, and it can block the next start.
 - Quick taps: use `db.update(store, id, fn)`, never a read then a put. For several stores at once, `db.change` inside `db.tx`. Very fast counters use `db.putNow`.
 - Extras add to `score()` in `js/logic/deen.js`, never to `complete()`.
-- Arabic texts: `js/logic/texts.js`, cut by script from published copies (Quran: Madinah mushaf text; hadith: two copies of the sunnah.com text compared, vowels included). Abu Dawud 1905 is used for the Safa dhikr because one copy of Muslim 1218 has a wrong vowel.
+- Arabic texts: `js/logic/texts.js`, cut by script from published copies (Quran: Madinah mushaf text on quran.com, with each softened tanween as its own character, checked word by word against the King Fahd Complex text, because the app's font draws quran.com's small meem as a real one; hadith: two copies of the sunnah.com text compared, vowels included). Abu Dawud 1905 is used for the Safa dhikr because one copy of Muslim 1218 has a wrong vowel.
 - Source links: ayat matched quran.com letter for letter. sunnah.com blocks automated visits, so its pages were confirmed by web search (title, number and wording). Muslim pages need their letter (596a, 35b).
 - The Help page's iPhone Shortcuts steps couldn't be tried here. Correct them if the phone check finds different wording.
 - The `habitChanges` and `boredomMenu` stores are unused: runs are worked out from ticks, and the menu is a setting.
@@ -97,4 +106,6 @@
 - The CSV layouts in the tests are guesses at common ones. The user matches the columns on first import, so nothing in the app depends on a bank's exact names.
 - The Umm al-Qura table came from the hijridate package and was compared with it (648 months) and with the browser's calendar for 1446 to 1449. The three source links in Life couldn't be opened from here: they were found and read only through web search.
 - The `giving` store is unused: family giving is spending in the `family` category with a `person`.
+- `tests/browser/upgrade.test.mjs` updates from the real 0.10.0, read from git, so it needs the full history (`git fetch --unshallow`).
+- WebKit keeps a page's files in memory while the server says they're good for, 10 minutes on GitHub Pages. An update soon after the last one then mixed old and new files and left the app blank. From 0.11.0 the service worker's copies say `no-cache`, which stops it.
 - WebKit findings, both handled in `js/core/db.js`: anything left unfinished by a closing page can block the next page's storage (so `leave()` cancels it), and a rolled-back index can't be added again.

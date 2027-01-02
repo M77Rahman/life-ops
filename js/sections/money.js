@@ -59,7 +59,7 @@ function AmountBox({ d, today, last, onStart, onSaved }) {
     if (!p) { box.current.focus(); throw new UserError(text.trim() ? 'Write the amount in pounds and pence, like 12.50.' : 'Type the amount first, then tap a category.'); }
     const t = { id: uid(), date: today, amount: -p, text: '', kind: 'spend', categoryId: c.id, accountId: null, sorted: true, auto: false, from: null, pair: null, note: '' };
     onStart(); // so Undo can never mean the one before
-    await db.put('transactions', t); last.current = Date.now(); box.current.blur(); await draft.clear(); onSaved(t);
+    await db.put('transactions', t); last.current = Date.now(); box.current.blur(); await draft.again(); onSaved(t);
   });
   return html`<div class="spend"><label for="spend">Add a spend</label><div><span aria-hidden="true">£</span><input id="spend" ref=${box} inputmode="decimal" autocomplete="off" placeholder="0.00" disabled=${!draft.form} value=${text} onInput=${e => { draft.set({ amount: e.target.value }); add.clear(); }} /></div></div>
     <div class="chips" role="group" aria-label="Save it as">${shownCats(d.categories).map(c => html`<button type="button" key=${c.id} onClick=${() => add.run(c)}>${c.name}</button>`)}</div><${ErrorNote} error=${add.error} />`;

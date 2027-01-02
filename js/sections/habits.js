@@ -1,6 +1,8 @@
-import { html, useState, useEffect, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Area, Chips, Sheet, ErrorNote, Tick, Icon } from '../ui/kit.js';
+import { html, useState, useEffect, useStore, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, Field, Area, Chips, Sheet, ErrorNote, Tick, Icon, Remove } from '../ui/kit.js';
 import { useDay } from '../ui/day.js';
+import { Locked, LockedPart } from '../ui/locked.js';
 import { db, req } from '../core/db.js';
+import { lock } from '../core/lock.js';
 import { addDays, isDay, mondayOf, formatDay } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
 import { UserError, uid, plural } from '../core/util.js';
@@ -28,18 +30,22 @@ const tickHabit = (day, id, on) => db.update('ticks', `${day}|${tickItem(id)}`, 
 const holdText = r => r.days ? `${r.recent} of ${r.days < HOLD ? plural(r.days, 'day') : `the last ${HOLD} days`}, ${r.left} to go` : `${plural(r.left, 'day')} to go`;
 const missedText = (r, h) => `${r.missed === 1 ? 'Missed yesterday. Don’t miss twice' : `Missed ${r.missed} days running. Start again today`}${h.easy ? `: ${h.easy}` : '.'}`;
 
+// Habits you're breaking and everything you've logged about them need the passcode, names included.
+// The urge button never does.
+const BREAKING = 'the habits you’re breaking';
 export function Habits({ page, sub, from }) {
+  useStore(lock);
   const today = useDay(), data = useHabits(), back = { to: 'habits', label: 'Habits' };
-  if (page === 'habit') { const h = data?.habits.find(h => h.id === sub); return html`<${Page} title=${h?.name ?? 'Habit'} back=${back}>${h ? html`<${One} key=${h.id} h=${h} data=${data} today=${today} />` : data && html`<p class="muted">That habit isn’t here any more.</p>`}</${Page}>`; }
+  if (page === 'habit') { const h = data?.habits.find(h => h.id === sub), one = h && html`<${One} key=${h.id} h=${h} data=${data} today=${today} />`; return html`<${Page} title=${h && !(lock.locked && !isDaily(h)) ? h.name : 'Habit'} back=${back}>${h ? isDaily(h) ? one : html`<${Locked} what="this habit" suggest=${false}>${one}</${Locked}>` : data && html`<p class="muted">That habit isn’t here any more.</p>`}</${Page}>`; }
   if (PAGES[page]) return html`<${Page} title=${PAGES[page]} back=${back}>${data && (
-    page === 'urge' ? html`<${Urge} data=${data} today=${today} />` : page === 'urges' ? html`<${Urges} data=${data} today=${today} />` : page === 'swaps' ? html`<${Swaps} habits=${data.habits} />`
+    page === 'urge' ? html`<${Urge} data=${data} today=${today} />` : page === 'urges' ? html`<${Locked} what="your urge history"><${Urges} data=${data} today=${today} /></${Locked}>` : page === 'swaps' ? html`<${Locked} what="your replacement pairs" suggest=${false}><${Swaps} habits=${data.habits} /></${Locked}>`
     : page === 'scorecard' ? html`<${Scorecard} />` : page === 'screen-time' ? html`<${ScreenTime} today=${today} />` : page === 'bored' ? html`<${IdeaList} id="boredomMenu" start=${BORED} lengths=${LENGTHS} top />` : html`<${Help} />`)}</${Page}>`;
   return html`<${Page} title="Habits" back=${from ?? { to: 'more', label: 'More' }}>${data && html`<${Main} data=${data} today=${today} />`}</${Page}>`;
 }
 
 function Main({ data, today }) {
   const { habits, done, urges } = data, [edit, setEdit] = useState(undefined), { go, error } = useWrites();
-  const live = habits.filter(h => !h.archived), core = live.filter(h => h.kind === 'core'), fresh = live.filter(h => h.kind === 'good' && going(h)), later = live.filter(waiting), bad = live.filter(h => !isDaily(h)), off = habits.filter(h => h.archived);
+  const live = habits.filter(h => !h.archived), core = live.filter(h => h.kind === 'core'), fresh = live.filter(h => h.kind === 'good' && going(h)), later = live.filter(waiting), bad = live.filter(h => !isDaily(h)), off = habits.filter(h => h.archived && (isDaily(h) || !lock.locked));
   const room = slots(habits, done, today), p = promises(habits, done, today), start = useAction(id => startHabit(id, done, today));
   const row = h => { const r = run(h, done.get(h.id), today), on = !!done.get(h.id)?.has(today); return html`<${Tick} key=${h.id} label=${h.name} on=${on} onChange=${v => go(tickHabit(today, h.id, v))} onOpen=${() => { location.hash = `#/habits/habit/${h.id}`; }}
     detail=${!on && r.missed ? html`<span class="warn-text">${missedText(r, h)}</span>` : h.kind === 'good' && !r.held ? holdText(r) : `Run of ${plural(r.run, 'day')}${r.best > r.run ? `, best ${r.best}` : ''}`} />`; };
@@ -51,7 +57,7 @@ function Main({ data, today }) {
       <p class="muted">${room.on && !room.closest ? 'Every habit here has held for 2 weeks.' : `${room.on ? '' : 'Start with up to 3. '}A new place opens when one holds for 2 weeks: 12 of the last 14 days done, never two misses in a row.${room.closest ? ` ${room.closest.name} has ${plural(room.closest.left, 'day')} to go.` : ''}`}</p>
       ${fresh.length > 0 && html`<div>${fresh.map(row)}</div>`}
       ${later.length > 0 && html`<div><p class="label">Waiting</p>${later.map(h => html`<div class="row" key=${h.id}><a class="row-text link-text" href=${`#/habits/habit/${h.id}`}>${h.name}</a><${Button} kind=${`small ${room.free ? 'main' : ''}`} disabled=${!room.free} onClick=${() => start.run(h.id)}>Start</${Button}></div>`)}</div>`}</${Card}>
-    ${bad.length > 0 && html`<${Card} class="rows"><h2 class="row-title">Breaking</h2>${bad.map(h => html`<a class="row" key=${h.id} href=${`#/habits/habit/${h.id}`}><span class="row-text"><b>${h.name}</b><small>${h.replacement ? `Instead: ${h.replacement}` : 'No swap yet'}</small></span><span class="value good">${cleanText(clean(h, urges, today))}</span><${Icon} name="chevron" /></a>`)}</${Card}>`}
+    ${bad.length > 0 && html`<${LockedPart} text="Unlock to see the habits you’re breaking" what=${BREAKING}><${Card} class="rows"><h2 class="row-title">Breaking</h2>${bad.map(h => html`<a class="row" key=${h.id} href=${`#/habits/habit/${h.id}`}><span class="row-text"><b>${h.name}</b><small>${h.replacement ? `Instead: ${h.replacement}` : 'No swap yet'}</small></span><span class="value good">${cleanText(clean(h, urges, today))}</span><${Icon} name="chevron" /></a>`)}</${Card}></${LockedPart}>`}
     <${Button} icon="plus" kind=${live.length ? '' : 'main'} onClick=${() => setEdit(null)}>Add habit</${Button}>
     <${Card} class="rows"><${LinkRow} to="habits/swaps" title="Replacement pairs" detail="What you’ll do instead" /><${LinkRow} to="habits/scorecard" title="Scorecard" detail="What you do each day, good or bad" />
       <${LinkRow} to="habits/urges" title="Urges" detail="Everything you’ve logged" /><${LinkRow} to="habits/screen-time" title="Screen Time" detail="A little less every 2 weeks" /><${LinkRow} to="habits/bored" title="Boredom menu" detail="5 minutes, 30 minutes, an hour or more" />
@@ -90,15 +96,15 @@ function One({ h, data, today }) {
   const [edit, setEdit] = useState(false), done = data.done.get(h.id), daily = isDaily(h), on = going(h), room = slots(data.habits, data.done, today);
   const start = useAction(() => startHabit(h.id, data.done, today)), stop = useAction(() => write(h.id, data.done, today, x => x && (daily ? turnOff(x, done, today) : { ...x, archived: true })));
   const back = useAction(() => daily ? startHabit(h.id, data.done, today) : write(h.id, data.done, today, x => x && { ...x, archived: false }));
-  const del = useAction(async () => { await db.delete('habits', h.id); location.hash = '#/habits'; }), laws = lawsFor(h).filter(([k]) => h[k]);
+  const laws = lawsFor(h).filter(([k]) => h[k]);
   return html`<p class="muted">${h.kind === 'quit' ? 'Quit' : KIND[h.kind]} habit${h.archived ? ', stopped' : waiting(h) ? ', waiting to start' : ''}</p>
     ${daily ? !waiting(h) && html`<${Record} h=${h} done=${done} today=${today} />` : html`<${Clean} h=${h} data=${data} today=${today} />`}
     ${!daily && html`<${Card} title="Instead"><p>${h.replacement || html`<span class="muted">No swap yet. Edit this habit to add one.</span>`}</p></${Card}>`}
     <${Card} title="The four laws">${laws.length ? html`<dl class="laws">${laws.map(([k, title]) => html`<div key=${k}><dt>${title}</dt><dd class="pre">${h[k]}</dd></div>`)}</dl>` : html`<p class="muted">Nothing written yet. ${daily ? 'A clear cue and a 2-minute version make it far easier to start.' : 'Hiding what sets it off and making it awkward work best.'}</p>`}</${Card}>
-    <${ErrorNote} error=${start.error ?? stop.error ?? back.error ?? del.error} />
+    <${ErrorNote} error=${start.error ?? stop.error ?? back.error} />
     ${waiting(h) && html`<${Button} kind="main" disabled=${!room.free} busy=${start.busy} onClick=${start.run}>Start today</${Button}>${!room.free && html`<p class="muted">Every place is taken. One opens when a habit holds for 2 weeks.</p>`}`}
     <${Button} onClick=${() => setEdit(true)}>Edit habit</${Button}>
-    ${h.archived ? html`<${Button} busy=${back.busy} onClick=${back.run}>Start again</${Button}>` : waiting(h) ? html`<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Delete</${Button}>` : html`<${Button} kind="danger" busy=${stop.busy} onClick=${stop.run}>Stop this habit</${Button}><p class="muted">Everything you’ve logged is kept.</p>`}
+    ${h.archived ? html`<${Button} busy=${back.busy} onClick=${back.run}>Start again</${Button}>` : waiting(h) ? html`<${Remove} run=${async () => { await db.delete('habits', h.id); location.hash = '#/habits'; }} />` : html`<${Button} kind="danger" busy=${stop.busy} onClick=${stop.run}>Stop this habit</${Button}><p class="muted">Everything you’ve logged is kept.</p>`}
     ${edit && html`<${HabitSheet} habit=${h} data=${data} today=${today} onClose=${() => setEdit(false)} />`}`;
 }
 
@@ -125,6 +131,7 @@ function Clean({ h, data, today }) {
 
 // ---- adding and editing ----
 export function HabitSheet({ habit, data, today, onClose }) {
+  useStore(lock);
   const draft = useDraft(habit ? `habit.${habit.id}` : 'habit.new', habit ? { ...habit, cleanFrom: habit.kind === 'bad' ? cleanFrom(habit) : today } : { id: uid(), name: '', kind: 'good', cleanFrom: today, quitDate: '' });
   const f = draft.form, close = async () => { await draft.clear(); onClose(); };
   const save = useAction(async () => {
@@ -143,6 +150,7 @@ export function HabitSheet({ habit, data, today, onClose }) {
     await close();
   });
   if (!f) return null;
+  if (lock.locked && !isDaily(f)) return html`<${Sheet} title="New habit" draft=${draft} onClose=${onClose}><${Locked} what=${BREAKING} /></${Sheet}>`;
   const daily = isDaily(f), free = slots(data.habits, data.done, today).free, kinds = habit ? daily ? ['core', 'good'] : ['bad', 'quit'] : ['good', 'core', 'bad', 'quit'];
   return html`<${Sheet} title=${habit ? 'Edit habit' : 'New habit'} draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="Habit" maxlength="200" value=${f.name} onInput=${e => draft.set({ name: e.target.value })} />
@@ -179,7 +187,7 @@ function Scorecard() {
   const list = useLive(async () => inOrder(await db.all('scorecard')), ['scorecard']), draft = useDraft('score.new', { id: uid(), text: '', mark: 'neutral' }), [edit, setEdit] = useState(null), f = draft.form;
   const add = useAction(async () => {
     const text = f.text.trim(); if (!text) throw new UserError('Write what you do first.');
-    await db.update('scorecard', f.id, old => ({ at: (list.at(-1)?.at ?? 0) + 1, ...old, text, mark: f.mark })); draft.set({ id: uid(), text: '', mark: 'neutral' });
+    await db.update('scorecard', f.id, old => ({ at: (list.at(-1)?.at ?? 0) + 1, ...old, text, mark: f.mark })); await draft.again();
   });
   if (!list || !f) return null;
   return html`<p class="muted">List what you do on a normal day, in order, from waking up. Mark each one good, neutral or bad for who you want to become. Only notice. No need to change anything yet.</p>
@@ -196,10 +204,9 @@ function ScoreSheet({ item, onClose }) {
     const l = inOrder(await req(t.objectStore('scorecard').getAll())), i = l.findIndex(x => x.id === item.id); if (i < 1) return;
     await db.change(t, 'scorecard', l[i].id, x => ({ ...x, at: l[i - 1].at })); await db.change(t, 'scorecard', l[i - 1].id, x => ({ ...x, at: l[i].at }));
   }); onClose(); });
-  const del = useAction(async () => { await db.delete('scorecard', item.id); await close(); });
   if (!f) return null;
   return html`<${Sheet} title="Edit" draft=${draft} onClose=${onClose}><form class="stack" onSubmit=${e => { e.preventDefault(); save.run(); }}>
     <${Field} label="What I do" maxlength="200" value=${f.text} onInput=${e => draft.set({ text: e.target.value })} /><${Chips} label="It’s" value=${f.mark} options=${MARKS} onChange=${v => draft.set({ mark: v })} />
-    <${ErrorNote} error=${save.error ?? up.error ?? del.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>
-    ${!draft.dirty && html`<${Button} busy=${up.busy} onClick=${up.run}>Move up</${Button}>`}<${Button} kind="danger" busy=${del.busy} onClick=${del.run}>Remove</${Button}></form></${Sheet}>`;
+    <${ErrorNote} error=${save.error ?? up.error} /><${Button} type="submit" kind="main" busy=${save.busy}>Save</${Button}>
+    ${!draft.dirty && html`<${Button} busy=${up.busy} onClick=${up.run}>Move up</${Button}>`}<${Remove} sure="Tap again to remove it" run=${async () => { await db.delete('scorecard', item.id); await close(); }}>Remove</${Remove}></form></${Sheet}>`;
 }
