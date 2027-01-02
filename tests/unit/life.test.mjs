@@ -110,13 +110,34 @@ test('each one is an estimate until you say otherwise, and can be switched on or
   const at = id => l.find(o => o.occasion === id).date; assert.equal(daysBetween(at('arafah'), at('adha')), 1); assert.ok([29, 30].includes(daysBetween(at('ramadan'), at('fitr'))));
   assert.deepEqual(occ({ on: { ...OFF, ashura: true } }).map(o => [o.occasion, o.hijri.slice(0, 11)]), [['ashura', '10 Muharram']]); assert.deepEqual(occ({ on: OFF }), []);
 });
-test('a date you set takes the estimate’s place, whatever you called it, and only for that year', () => {
+test('a date you set takes the estimate’s place, and only for that year', () => {
   const e = occ({}).find(o => o.occasion === 'fitr'), mine = (title, n, o = {}) => date('mine', addDays(e.date, n), { title, kind: 'islamic', expected: true, ...o }), fitr = d => occ({ dates: [d] }).filter(o => o.occasion === 'fitr').map(o => [o.date, o.by, o.expected]);
-  for (const [title, o] of [['Eid al-Fitr', {}], ['Eid al-Fitr', { kind: 'event' }], ['eid ul fitr', {}], ['Fitr prayer', {}], ['Anything', { occasion: 'fitr' }]]) assert.deepEqual(fitr(mine(title, 1, o)), [[addDays(e.date, 1), 'you', true]], title);
+  for (const [title, o] of [['Eid al-Fitr', {}], ['Eid al-Fitr', { kind: 'event' }], ['eid ul fitr', {}], ['Set on the Islamic dates page', { occasion: 'fitr' }]]) assert.deepEqual(fitr(mine(title, 1, o)), [[addDays(e.date, 1), 'you', true]], title);
   assert.deepEqual(fitr(mine('Eid al-Fitr', 1, { expected: false })), [[addDays(e.date, 1), 'you', false]]); assert.deepEqual(fitr(mine('Eid al-Fitr', 40)), [[e.date, 'sum', true]]); assert.deepEqual(fitr(mine('Fitr party', 1, { kind: 'event' })), [[e.date, 'sum', true]]);
   const all = L.everything(data({ on: {}, dates: [mine('Eid al-Fitr', 1)] }), '2031-06-01', '2031-06-01', '2032-07-01'); assert.equal(all.filter(x => x.title === 'Eid al-Fitr').length, 1); // never listed twice
   assert.equal(L.everything(data({ dates: [mine('Eid al-Fitr', 1)] }), '2031-06-01', '2031-06-01', '2032-07-01').length, 0); // switched off hides yours too
-  for (const t of ['Ramadan begins', 'Start of Ramadan', 'ramadhan']) assert.equal(H.occasionOf({ title: t, kind: 'event' }), 'ramadan', t); for (const t of ['Last ten nights of Ramadan', 'Eid after Ramadan']) assert.equal(H.occasionOf({ title: t, kind: 'islamic' }), null, t); assert.equal(H.occasionOf({ title: 'Arafah', kind: 'islamic' }), 'arafah');
+});
+// Titles that are the occasion's own name, and ones that only mention it.
+const NAMED = {
+  ramadan: ['Ramadan begins', 'Ramadan', 'Ramadan starts', 'Start of Ramadan', 'First day of Ramadan', '1 Ramadan', 'ramadhan', ' RAMADAN  begins ', 'Ramadan 2031', 'Ramadan 1453'], fitr: ['Eid al-Fitr', 'Eid ul-Fitr', 'Eid-al-Fitr', 'eid ul fitr', 'Eid al‑Fitr', '1 Shawwal', 'Eid al-Fitr (1453 AH)'],
+  hijjah: ['Dhul Hijjah begins', 'Dhul-Hijjah', 'Start of Dhul Hijjah', '1 Dhul Hijjah'], arafah: ['Day of Arafah', 'Arafah', 'Day of Arafat', 'Arafah day', '9 Dhul Hijjah'], adha: ['Eid al-Adha', 'Eid ul-Adha', 'Eid ul Azha', '10 Dhul Hijjah'],
+  newyear: ['Islamic new year', 'Hijri New Year', '1 Muharram', 'Muharram begins'], ashura: ['Ashura', 'Day of Ashura', '10 Muharram', 'Āshūrā’'],
+};
+const MENTIONS = ['Trip in X', 'Trip during X', 'X trip', 'X party', 'X with Fake Friend', 'Before X', 'The week after X', 'X shopping', 'Work off for X', 'Last ten nights of X', 'First X in the fake house', 'X ends', 'End of X', 'X and a fake wedding', 'My X'];
+test('only a title that names the occasion itself takes the estimate’s place, for every occasion', () => {
+  const on = Object.fromEntries(H.OCCASIONS.map(o => [o.id, true])), all = dates => L.everything(data({ on, dates }), '2031-06-01', '2031-06-01', '2032-07-01'), base = all([]); assert.deepEqual(Object.keys(NAMED).sort(), H.OCCASIONS.map(o => o.id).sort());
+  for (const o of H.OCCASIONS) { const e = base.find(x => x.item.occasion === o.id), of = l => l.filter(x => x.item.occasion === o.id).map(x => [x.title, x.date, x.item.by]);
+    for (const kind of ['islamic', 'event']) {
+      for (const title of NAMED[o.id]) assert.deepEqual(of(all([date('mine', addDays(e.date, 1), { title, kind })])), [[o.title, addDays(e.date, 1), 'you']], `${kind}: ${title}`);
+      for (const name of [o.title, NAMED[o.id][1], o.hijri]) for (const title of [...MENTIONS.map(m => m.replace('X', name)), 'Something else']) for (const n of [-14, 0, 5]) {
+        const l = all([date('mine', addDays(e.date, n), { title, kind })]), own = l.filter(x => x.type === 'date'); assert.deepEqual(own.map(x => [x.title, x.date]), [[title, addDays(e.date, n)]], `${kind}: ${title}`); // kept as its own date
+        assert.deepEqual(l.filter(x => x.type === 'islamic'), base, `${kind}: ${title}`); // and every estimate is untouched
+      }
+    }
+    assert.deepEqual(of(all([date('mine', addDays(e.date, 1), { title: o.title, kind: 'birthday' })])), of(base)); // a person's name, not the occasion
+  }
+  const trip = date('t', addDays(base.find(x => x.item.occasion === 'ramadan').date, 6), { title: 'Trip in Ramadan', kind: 'islamic' }), named = date('r', addDays(trip.date, -5), { title: 'Ramadan begins', kind: 'islamic' });
+  assert.deepEqual(all([trip, named]).filter(x => /Ramadan/.test(x.title)).map(x => [x.title, x.date, x.type]), [['Ramadan begins', named.date, 'islamic'], ['Trip in Ramadan', trip.date, 'date']]); // both at once
 });
 test('Ramadan set in Deen is used, and Eid follows its last fast', () => {
   const r = occ({}).find(o => o.occasion === 'ramadan'), s = { id: 's', kind: 'ramadan', start: addDays(r.date, 1), end: addDays(r.date, 29), expected: false }, got = o => occ({ seasons: [s], ...o }).filter(x => x.occasion === 'ramadan' || x.occasion === 'fitr').map(x => [x.occasion, daysBetween(r.date, x.date), x.by, x.expected]);

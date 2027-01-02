@@ -1,5 +1,5 @@
 // Made by tools/build-sw.mjs. Don't edit sw.js by hand.
-const VERSION = 'a98f2bef716c';
+const VERSION = '37aa6bd88bef';
 const PREFIX = 'm77-life-ops-app-'; // other sites share this address, so only touch our own caches
 const CACHE = PREFIX + VERSION;
 const FILES = {
@@ -36,7 +36,7 @@ const FILES = {
   'js/logic/gym.js': 'sha256-Va6Mi3CGRU6KsDYLZaTLJ5ThTHd4ijbkjIkgjYzBIrc=',
   'js/logic/habits.js': 'sha256-aD928LTcTlouKJ4y2GRSZSFM/exYfxhFWHHlJUcMiso=',
   'js/logic/hifz.js': 'sha256-CzV9/g3uP6Aqt3qCsCGUkJArL+9JMxVSrdtPl/VITo0=',
-  'js/logic/hijri.js': 'sha256-r4kVIq84HvPoioJSGNaKr+Q/cGPQMvbeecr0OfCqZwc=',
+  'js/logic/hijri.js': 'sha256-ruVUyXBSftjRyMt61zq2SCjpwbp5gEWOgzlyc3csnn8=',
   'js/logic/journal.js': 'sha256-2OmkvpZ0AHUZCP+zStJrPrA6NxSe0+bzdvG1knnrxf4=',
   'js/logic/life.js': 'sha256-pYrL4KMB+nwnnjqTh5G2ZIBO7W82C7Xk6K/Fjb9qmBo=',
   'js/logic/mind.js': 'sha256-sbd53tYG38wQYqV2dBtw9ZGh76RcxcdTgL5Bx//xaEo=',
