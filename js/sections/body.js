@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, InfoRow, Field, FilePick, Choice, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
+import { html, useState, useLive, useAction, useDraft, useWrites, Page, Card, Button, LinkRow, InfoRow, Field, FilePick, Choice, Chips, Sheet, Note, ErrorNote, Tick, Icon } from '../ui/kit.js';
 import { useDay } from '../ui/day.js';
 import { LineChart } from '../ui/chart.js';
 import { ListEditor, useList } from '../ui/text.js';
@@ -6,6 +6,7 @@ import { db, req } from '../core/db.js';
 import { addDays, isDay, formatDay, localDay } from '../core/dates.js';
 import { lifeDay } from '../core/prayer.js';
 import { savePhoto, dropPhoto, shrink } from '../core/photos.js';
+import { Photo } from '../ui/photo.js';
 import { UserError, uid, plural } from '../core/util.js';
 import { averageNights, hours } from '../logic/routine.js';
 import { lift, best } from '../logic/gym.js';
@@ -172,15 +173,6 @@ function Waist({ today }) {
 }
 
 const POSES = [['front', 'Front'], ['side', 'Side'], ['back', 'Back']];
-export function Photo({ id, alt }) {
-  const [url, set] = useState(null);
-  useEffect(() => {
-    let live = true, made = null;
-    db.get('photos', id).then(p => { if (!live) return; if (p) made = URL.createObjectURL(new Blob([p.bytes], { type: p.type })); set(made ?? 'gone'); }).catch(e => { console.error(e); if (live) set('gone'); });
-    return () => { live = false; if (made) URL.revokeObjectURL(made); };
-  }, [id]);
-  return url === 'gone' ? html`<span class="photo none">Photo missing</span>` : url ? html`<img class="photo" src=${url} alt=${alt} />` : html`<span class="photo none"></span>`;
-}
 const putPhoto = async (date, pose, file) => {
   const id = await savePhoto(await shrink(file)); let old = null;
   await db.update('measures', measureId(date, 'photos'), r => { old = r?.photos?.[pose]; return { ...r, date, kind: 'photos', photos: { ...r?.photos, [pose]: id } }; });

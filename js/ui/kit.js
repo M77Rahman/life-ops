@@ -80,10 +80,10 @@ export function Field({ label, hint, ...p }) {
   const id = useMemo(() => `f${++fieldId}`, []);
   return html`<div class="field"><label for=${id}>${label}</label><input id=${id} autocomplete="off" ...${p} />${hint && html`<small>${hint}</small>`}</div>`;
 }
-export function FilePick({ children, onFile, busy, accept }) {
+export function FilePick({ children, onFile, onFiles, busy, accept }) {
   // No "accept" filter unless it's for photos: iOS greys out file types it doesn't recognise.
   return html`<label class=${`btn ${busy ? 'busy' : ''}`}><${Icon} name=${accept ? 'camera' : 'file'} /><span>${children}</span>
-    <input type="file" class="hidden-input" accept=${accept} disabled=${busy} onChange=${e => { const f = e.target.files[0]; e.target.value = ''; if (f) onFile(f); }} /></label>`;
+    <input type="file" class="hidden-input" accept=${accept} multiple=${!!onFiles} disabled=${busy} onChange=${e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) onFiles ? onFiles(l) : onFile(l[0]); }} /></label>`;
 }
 export function Choice({ label, value, options, onChange }) {
   return html`<div class="choice" role="radiogroup" aria-label=${label}>${options.map(([v, text]) => html`
@@ -133,7 +133,7 @@ export function useDraft(key, start) {
   const gone = useRef(false);
   return {
     form, restored, dirty: !!form && words(form) !== words(first),
-    set: patch => { if (gone.current) return; touched.current = true; setForm(f => { const n = { ...f, ...patch }; auto.change(n); return n; }); },
+    set: patch => { if (gone.current) return; touched.current = true; setForm(f => { const n = { ...f, ...(typeof patch === 'function' ? patch(f) : patch) }; auto.change(n); return n; }); },
     clear: async () => { gone.current = true; touched.current = false; auto.flush(); await db.delete('meta', id); },
   };
 }
@@ -172,7 +172,8 @@ export function Tick({ on, label, detail, onChange, onOpen }) {
 let areaId = 0;
 export function Area({ label, hint, value, onValue, rows = 2, ...p }) {
   const id = useMemo(() => `a${++areaId}`, []), ref = useRef();
-  useEffect(() => { const t = ref.current; t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; }, [value]);
+  // In a pop-up that isn't open yet there's nothing to measure, so it's measured again once it is.
+  useEffect(() => { let wait = 0; const fit = () => { const t = ref.current; if (!t) return; t.style.height = 'auto'; if (t.scrollHeight) t.style.height = `${t.scrollHeight + 2}px`; else if (!wait) wait = requestAnimationFrame(fit); }; fit(); return () => cancelAnimationFrame(wait); }, [value]);
   return html`<div class="field"><label for=${id}>${label}</label>${hint && html`<small>${hint}</small>`}<textarea id=${id} ref=${ref} rows=${rows} value=${value ?? ''} onInput=${e => onValue(e.target.value)} ...${p}></textarea></div>`;
 }
 export function Select({ label, hint, value, options, onChange }) {

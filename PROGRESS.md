@@ -9,9 +9,9 @@
 | 5 Habits, urge button, Routine | Live. Phone problems are reported as they're found |
 | 6 Body | Live. Phone problems are reported as they're found |
 | 7 Mind | Live. Phone problems are reported as they're found |
-| 8 Money, CSV import | Built and tested. Waiting for the phone check |
-| 9 Life | Next |
-| 10 Sunday review, trends | |
+| 8 Money, CSV import | Live. Phone problems are reported as they're found |
+| 9 Life | Built and tested. Waiting for the phone check |
+| 10 Sunday review, trends | Next |
 
 ## Decisions
 - Plain JavaScript modules, Preact and htm, no build step: the files tested are the files served.
@@ -61,6 +61,14 @@
 - A budget lasts until changed, from that month on. Bills on the 31st use the last day of short months.
 - Zakat: the user ticks what counts; only accounts and savings start ticked. Always shown as an estimate to confirm with a scholar. A nisab older than 30 days is flagged.
 - Money on Today is a link and counts only, never a name or amount, because Money is behind the passcode.
+- Warnings show 30, 7 and 1 day before, and on the day. Each stays until "Got it" (`lifeSeen`), so a day the app wasn't opened loses none. A moved date warns again. They're only in the app: nothing can be sent without a server.
+- 29 February comes round on the 28th in other years.
+- Islamic dates: worked out from the Umm al-Qura month lengths in `js/logic/hijri.js` (1446 to 1500), never typed. Always shown as estimates until confirmed. Order: Ramadan set in Deen, then the user's own date within 15 days, then the estimate. The browser's own Umm al-Qura calendar isn't used: it's a day out in about a third of months from 1451.
+- A plan's monthly amount counts this month up to the month before it's needed, at least one, rounded up to the penny. A pot linked to several plans goes to the one needed first, ideas last, and is never counted twice.
+- Plan costs are behind the passcode, like the pots they show. Names, dates and checklists aren't.
+- Passports and visas are `lifeDates` dated the day they run out, and plans point at them. A passport should have 6 months left after the trip unless the plan says 3 or none: that's our careful default, not a rule.
+- People: last contact is worked out from `contactLog` (`date|person|how`). Nothing is scored.
+- Memory photos are kept twice, 1600 px and 480 px, both drawn again so the location is gone. Ones a form drops or never saves are deleted when it closes.
 - Screen Time: the first 7 days from the first log are the baseline. The target drops 30 minutes at week 2, then every 2 weeks, until under 2 hours.
 - Sleep is kept under the day you wake, as real moments, so clock changes give real hours. A second tap never moves a logged time.
 - Using a template copies its blocks and wake times into the day, so editing a template never changes a planned day.
@@ -79,5 +87,6 @@
 - The `habitChanges` and `boredomMenu` stores are unused: runs are worked out from ticks, and the menu is a setting.
 - Other sections add to the journal through `notes` records `{ date, section, text }`. The journal page shows and searches them.
 - The CSV layouts in the tests are guesses at common ones. The user matches the columns on first import, so nothing in the app depends on a bank's exact names.
+- The Umm al-Qura table came from the hijridate package and was compared with it (648 months) and with the browser's calendar for 1446 to 1449. The three source links in Life couldn't be opened from here: they were found and read only through web search.
 - The `giving` store is unused: family giving is spending in the `family` category with a `person`.
 - WebKit findings, both handled in `js/core/db.js`: anything left unfinished by a closing page can block the next page's storage (so `leave()` cancels it), and a rolled-back index can't be added again.

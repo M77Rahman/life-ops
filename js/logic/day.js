@@ -25,9 +25,7 @@ export function lasts(ms) {
   return h ? r ? `${h} hr ${r} min` : `${h} hr` : `${r} min`;
 }
 
-// The next big date and the one after. A date that lasts several days stays until it ends.
-export const nextDates = (dates, day, n = 2) => dates.filter(d => (d.endDate ?? d.date) >= day)
-  .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title)).slice(0, n);
+// How long until a date. One that lasts several days is "On now" until it ends.
 export function countdown(d, day) {
   const n = daysBetween(day, d.date);
   return n < 0 ? 'On now' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n.toLocaleString('en-GB')} days`;
