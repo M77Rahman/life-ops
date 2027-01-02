@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1e8 });
 const PATTERNS = [
   ['email address', /\b(?!noreply@)[\w.+-]+@(?!example\.|users\.noreply)[\w-]+\.[a-z]{2,}\b/i],
-  ['session link', /claude\.ai\/(?:code)|claude-(?:session)/i],
+  ['session link', /claude\.ai\/(?:code|chat)\/\w|claude-(?:session)/i],
   ['sort code', /\b\d{2}-\d{2}-\d{2}\b/],
   ['UK phone number', /(?:\+44\s?|\b0)7\d{3}\s?\d{3}\s?\d{3}\b/],
   ['card or account number', /\b\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{4}\b|\baccount(?: number)?\W{1,3}\d{8}\b/i],
