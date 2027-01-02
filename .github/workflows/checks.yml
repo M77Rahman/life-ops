@@ -1,0 +1,55 @@
+# Runs the privacy check and every test on each pull request, and again on main.
+# Private words from .git/info/privacy-words aren't known here, so the check on your own computer still matters.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Changes, commit messages and authors
+        env:
+          FROM: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TO: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node tools/privacy-check.mjs "$FROM...$TO"
+      - name: The pull request's own words
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n%s\n' "$TITLE" "$BODY" > "$RUNNER_TEMP/words.txt"
+          node tools/privacy-check.mjs --message "$RUNNER_TEMP/words.txt"
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the update tests take the older versions from git
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: sw.js lists the current files
+        run: node tools/build-sw.mjs --check
+      - name: Get Chromium and WebKit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y webkit2gtk-driver xvfb
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Both browsers are here, or the tests would skip one
+        run: ls /usr/bin/WebKitWebDriver /usr/bin/Xvfb /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser
+      - run: npm test

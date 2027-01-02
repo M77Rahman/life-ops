@@ -19,7 +19,8 @@ export const upcoming = (tasks, day) => tasks.filter(t => isOpen(t) && t.date > 
 export const someday = tasks => tasks.filter(t => isOpen(t) && !t.date).sort(order(''));
 export const finished = tasks => tasks.filter(t => !isOpen(t)).sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''));
 
-export const move = (t, date) => t.date === date ? t : { ...t, status: 'open', date, moves: (t.moves ?? 0) + (t.date ? 1 : 0), pinnedOn: null };
+// A finished task stays finished on its new date. A dropped one comes back.
+export const move = (t, date) => t.date === date ? t : t.status === 'done' ? { ...t, date, pinnedOn: null } : { ...t, status: 'open', date, moves: (t.moves ?? 0) + (t.date ? 1 : 0), pinnedOn: null };
 export const drop = (t, now = new Date()) => ({ ...t, status: 'dropped', closedAt: now.toISOString() });
 export const setDone = (t, on, day, now = new Date()) => on
   ? t.status === 'done' ? t : { ...t, status: 'done', doneOn: day, closedAt: now.toISOString() }

@@ -96,14 +96,16 @@ export const SAMARITANS = '116 123';
 // What the phone dials: the digits, and a + at the start. null if it can't be a number.
 export const dial = text => { const t = (text ?? '').trim(), d = t.replace(/\D/g, ''); return /^\+?[\d\s().-]+$/.test(t) && d.length >= 3 && d.length <= 15 ? `tel:${t.startsWith('+') ? '+' : ''}${d}` : null; };
 
-// ---- weekly trait: weeklyFocus { id: 'monday|trait', date: monday, focusId, note } ----
+// ---- weekly trait: weeklyFocus { id: 'monday|trait', date: monday, focusId, note, notes } ----
+// `note` is for the trait chosen now. `notes` keeps what you wrote for the others that week: trait id -> note.
 // A new one every Monday, in the order of the list, unless you choose another for that week.
 export const traitId = monday => `${monday}|trait`;
 const START = '2024-01-01'; // a Monday
 export function weekTrait(traits, weeks, monday) {
   const row = weeks.find(w => w.id === traitId(monday)), n = traits.length, at = daysBetween(START, monday) / 7;
-  return { ...(traits.find(t => t.id === row?.focusId) ?? traits[((at % n) + n) % n]), note: row?.note ?? '' };
+  return { ...(traits.find(t => t.id === row?.focusId) ?? traits[((at % n) + n) % n]), note: row?.note ?? '', notes: row?.notes };
 }
+export const swapTrait = (old, monday, id) => old?.focusId === id ? old : { ...old, date: monday, focusId: id, note: old?.notes?.[id] ?? '', notes: { ...old?.notes, ...(old?.focusId && { [old.focusId]: old.note ?? '' }) } };
 
 // ---- one kind act a day: ticks { id: 'day|kind', item: 'kind', value, text } ----
 export const KIND_ACT = 'kind';

@@ -6,7 +6,7 @@ import { db } from '../core/db.js';
 import { formatDay, mondayOf } from '../core/dates.js';
 import { plural } from '../core/util.js';
 import { TRAITS } from '../logic/texts.js';
-import { PILLARS, KIND_ACT, traitId, weekTrait, kindDays, mindDue, monthName, unrated, monthOf, booksIn, quarter } from '../logic/mind.js';
+import { PILLARS, KIND_ACT, traitId, weekTrait, swapTrait, kindDays, mindDue, monthName, unrated, monthOf, booksIn, quarter } from '../logic/mind.js';
 import { Pillars, Pillar } from './pillars.js';
 import { Deep, Learning, DeepCard, LearnCard, runningText, useSessions } from './focus.js';
 import { Library, Book, useLibrary } from './library.js';
@@ -63,17 +63,17 @@ function TraitCard({ today }) {
   return t && html`<${Card}><div class="between"><small>This week, from the Prophet’s life</small><a class="link" href="#/mind/trait">Change</a></div><h2>${t.name}</h2><${Report} t=${t} /><${LiveIt} key=${`${monday}|${t.id}`} monday=${monday} t=${t} /></${Card}>`;
 }
 function LiveIt({ monday, t }) {
-  const [note, setNote] = useState(t.note), auto = useAutosave(v => db.putNow('weeklyFocus', { id: traitId(monday), date: monday, focusId: t.id, note: v }));
+  const [note, setNote] = useState(t.note), auto = useAutosave(v => db.putNow('weeklyFocus', { id: traitId(monday), date: monday, focusId: t.id, note: v, ...(t.notes && { notes: t.notes }) }));
   return html`<${Area} label="How I’ll live it" hint=${`An idea: ${t.idea}`} value=${note} onValue=${v => { setNote(v); auto.change(v); }} /><${SaveState} state=${auto.state} />`;
 }
 function Traits({ today }) {
   const weeks = useWeeks(), { go, error } = useWrites(), monday = mondayOf(today);
   if (!weeks) return null;
-  const now = weekTrait(TRAITS, weeks, monday), past = weeks.filter(w => w.id === traitId(w.date) && w.date < monday && w.note?.trim()).sort((a, b) => b.date.localeCompare(a.date));
+  const now = weekTrait(TRAITS, weeks, monday), past = weeks.filter(w => w.id === traitId(w.date) && w.date < monday).flatMap(w => [[w.focusId, w.note], ...Object.entries(w.notes ?? {}).filter(([id]) => id !== w.focusId)].filter(([, note]) => note?.trim()).map(([id, note]) => ({ date: w.date, id, note }))).sort((a, b) => b.date.localeCompare(a.date));
   return html`<p class="muted">A new one each Monday. Choose another for this week if you need it more.</p><${ErrorNote} error=${error} />
     ${TRAITS.map(t => html`<${Card} key=${t.id}><div class="between"><h2>${t.name}</h2>${t.id === now.id && html`<span class="badge strong">This week</span>`}</div><${Report} t=${t} />
-      ${t.id !== now.id && html`<${Button} onClick=${() => go(db.update('weeklyFocus', traitId(monday), old => ({ note: '', ...old, date: monday, focusId: t.id })))}>Use it this week</${Button}>`}</${Card}>`)}
-    ${past.length > 0 && html`<${Card} class="rows"><h2 class="row-title">Earlier weeks</h2>${past.slice(0, 30).map(w => html`<div class="row" key=${w.id}><span class="row-text"><b>${TRAITS.find(t => t.id === w.focusId)?.name ?? 'Trait'}</b><small class="pre">Week of ${formatDay(w.date, { day: 'numeric', month: 'short' })}: ${w.note}</small></span></div>`)}</${Card}>`}`;
+      ${t.id !== now.id && html`<${Button} onClick=${() => go(db.update('weeklyFocus', traitId(monday), old => swapTrait(old, monday, t.id)))}>Use it this week</${Button}>`}</${Card}>`)}
+    ${past.length > 0 && html`<${Card} class="rows"><h2 class="row-title">Earlier weeks</h2>${past.slice(0, 30).map(w => html`<div class="row" key=${w.date + w.id}><span class="row-text"><b>${TRAITS.find(t => t.id === w.id)?.name ?? 'Trait'}</b><small class="pre">Week of ${formatDay(w.date, { day: 'numeric', month: 'short' })}: ${w.note}</small></span></div>`)}</${Card}>`}`;
 }
 
 // ---- one kind act a day ----

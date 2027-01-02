@@ -107,6 +107,12 @@ export const promises = (habits, done, today, days = 7) => promisesBetween(habit
 
 // ---- clean days: bad habits and quit dates ----
 export const cleanFrom = h => h.kind === 'quit' ? h.quitDate : h.cleanFrom ?? dayOf(h.createdAt);
+// Stopping one keeps the days it was off: `off: [{ from, to }]`, with `from` the first day off and `to` the
+// day it started again. One stopped before 0.12.0 has no day, so the day it last changed is used.
+export const daysOff = h => h.off ?? (h.archived ? [{ from: dayOf(h.updatedAt), to: null }] : []);
+export const stopBad = (h, today) => h.archived ? h : { ...h, archived: true, off: [...daysOff(h), { from: today, to: null }] };
+export const startBad = (h, today) => ({ ...h, archived: false, off: daysOff(h).map(o => o.to ? o : { ...o, to: today }).filter(o => o.from < o.to) });
+export const cleanOn = (h, day) => day >= cleanFrom(h) && !daysOff(h).some(o => o.from <= day && (!o.to || day < o.to));
 // Nothing to log: every day is clean unless you log that you gave in. Only finished days
 // count, so the number goes up when the day ends.
 export function clean(h, urges, today) {

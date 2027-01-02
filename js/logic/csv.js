@@ -25,9 +25,11 @@ export function readTable(text) {
   if (!text.trim()) throw new UserError('This file is empty.');
   if (text.includes('\0') || /^(PK|%PDF|\s*<)/.test(text)) throw new UserError('This isn’t a CSV file. In your bank’s app or website, choose CSV when you download the statement.');
   const all = parseCsv(text).map((cells, i) => ({ line: i + 1, cells })).filter(r => r.cells.some(Boolean)), width = Math.max(...all.slice(0, 50).map(r => r.cells.length));
-  if (width < 3) throw new UserError('This doesn’t look like a bank statement: it needs a date, a description and an amount. Choose CSV when you download it.');
+  const odd = () => new UserError('This doesn’t look like a bank statement: it needs a date, a description and an amount. Choose CSV when you download it.');
+  if (width < 3) throw odd();
   // Some banks put a few lines above the column names. A first full line with a date in it means there are none.
-  const at = all.findIndex(r => r.cells.length >= width - 1 && r.cells.filter(Boolean).length >= 3), named = !all[at].cells.some(ukDate), headers = Array.from({ length: width }, (_, i) => (named && all[at].cells[i]) || `Column ${i + 1}`), rows = all.slice(named ? at + 1 : at);
+  const at = all.findIndex(r => r.cells.length >= width - 1 && r.cells.filter(Boolean).length >= 3); if (at < 0) throw odd();
+  const named = !all[at].cells.some(ukDate), headers = Array.from({ length: width }, (_, i) => (named && all[at].cells[i]) || `Column ${i + 1}`), rows = all.slice(named ? at + 1 : at);
   if (!rows.length) throw new UserError('This file has column names but no transactions. Choose a longer date range at your bank.');
   return { headers, rows, sign: named ? headers.join('|').toLowerCase() : `${width} columns` };
 }
@@ -47,12 +49,15 @@ export function ukDate(text) {
   return isDay(day) ? day : null;
 }
 // An amount as the bank writes it, in pence with its sign: "-4.50", "(4.50)", "4.50-", "4.50 DR", "1,234.5".
+// DR with a minus or brackets is still one minus, and CR never turns a minus into money in.
 // More than 2 decimal places go to the nearest penny, halves away from zero. Read as text, never as a
 // decimal number, so 1.005 is 101 pence. null if it isn't an amount.
 export function bankPence(text) {
-  let s = String(text ?? '').trim().replace(/[\u2212\u2013]/g, '-').replace(/[£\s]|gbp/gi, ''), minus = false;
-  for (const re of [/^\((.*)\)$/, /^-(.*)$/, /^(.*)-$/, /^(.*)dr$/i]) { const m = re.exec(s); if (m) { s = m[1]; minus = true; break; } }
-  s = s.replace(/^\+|cr$/gi, '').replace(/^([^.,]*),(\d{1,2})$/, '$1.$2');
+  let s = String(text ?? '').trim().replace(/[\u2212\u2013]/g, '-').replace(/[£\s]|gbp/gi, ''), side = '', minus = false;
+  const end = () => { const m = !side && /^(.*)(cr|dr)$/i.exec(s); if (m) [s, side] = [m[1], m[2].toLowerCase()]; };
+  end(); for (const re of [/^\((.*)\)$/, /^-(.*)$/, /^(.*)-$/]) { const m = re.exec(s); if (m) { s = m[1]; minus = true; break; } }
+  end(); minus ||= side === 'dr';
+  s = s.replace(/^\+/, '').replace(/^([^.,]*),(\d{1,2})$/, '$1.$2');
   const m = /^(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d*))?$/.exec(s);
   if (!m || !/\d/.test(s)) return null;
   const dec = (m[2] ?? '').padEnd(3, '0'), n = Number(m[1].replaceAll(',', '') || 0) * 100 + Number(dec.slice(0, 2)) + (dec[2] >= '5' ? 1 : 0);

@@ -4,7 +4,7 @@ import { isDay } from '../core/dates.js';
 import { UserError, uid } from '../core/util.js';
 import { dayName } from '../logic/tasks.js';
 import { addMonths, monthName } from '../logic/mind.js';
-import { FAMILY, categoriesFrom, toPence, signed, typed, sameKey, toSort, possiblePairs, unpair, canPair, homeless, backToSort } from '../logic/money.js';
+import { FAMILY, categoriesFrom, toPence, signed, typed, sameKey, toSort, possiblePairs, unpair, canPair, homeless, backToSort, totals } from '../logic/money.js';
 
 const STORES = ['accounts', 'categories', 'transactions', 'importBatches', 'budgets', 'bills', 'pots', 'potBalances', 'investments', 'cars', 'carEntries', 'zakat', 'netWorth', 'weeklyReviews', 'settings'];
 export const WORDS = 'transferWords';
@@ -19,6 +19,12 @@ export const useMoney = () => useLive(async () => {
   const d = Object.fromEntries(await db.tx(STORES, 'readonly', t => Promise.all(STORES.map(async s => [s, await req(t.objectStore(s).getAll())])))), set = id => d.settings.find(s => s.id === id)?.value;
   return { ...d, txs: homeless(d.transactions, d.cars), categories: categoriesFrom(d.categories), reviews: d.weeklyReviews.filter(r => r.kind === 'money'), snaps: d.netWorth.sort((a, b) => a.month.localeCompare(b.month)), target: set('moneyTarget') ?? null, zakatSet: set('zakat') ?? null, layouts: set('csvLayouts') ?? {}, words: (set(WORDS) ?? []).map(w => w.text) };
 }, STORES);
+// Net worth is saved from what's on the phone at that moment, not from the screen, which can be a moment behind.
+const SUMS = ['accounts', 'transactions', 'pots', 'potBalances', 'investments', 'cars', 'carEntries'];
+export const totalsNow = (today, save, stores) => db.tx([...SUMS, ...stores], 'readwrite', async t => {
+  const d = {}; for (const s of SUMS) d[s] = await req(t.objectStore(s).getAll());
+  return save(t, totals({ ...d, txs: homeless(d.transactions, d.cars) }, today));
+});
 export const shownCats = categories => categories.filter(c => !c.gone);
 export const catName = (categories, id) => categories.find(c => c.id === id)?.name ?? null;
 

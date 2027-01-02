@@ -83,7 +83,7 @@ test('missed Ramadan fasts stay owed until a make-up fast covers that day', () =
   const miss = date => ({ date, kind: 'ramadan', status: 'missed' }), pay = (date, f) => ({ date, kind: 'makeup', status: 'fasted', for: f }), owed = l => fastsOwed(l).map(f => f.date);
   const a = [miss('2030-01-09'), miss('2030-01-08'), { date: '2030-01-10', kind: 'sunnah', status: 'fasted' }];
   assert.deepEqual(owed(a), ['2030-01-08', '2030-01-09']); assert.deepEqual(owed([...a, pay('2030-03-01', '2030-01-08')]), ['2030-01-09']);
-  assert.deepEqual(owed([...a, pay('2030-03-01', '2030-01-08'), pay('2030-03-02', null)]), ['2030-01-09']); // one that covers no day clears nothing
+  assert.deepEqual(owed([...a, pay('2030-03-01', '2030-01-08'), pay('2030-03-02', null)]), []); // one with no day of its own covers the oldest left (2.17)
   assert.deepEqual(owed([{ ...miss('2030-01-08'), status: 'fasted' }, a[0]]), ['2030-01-09']); // corrected
 });
 

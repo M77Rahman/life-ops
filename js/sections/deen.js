@@ -85,10 +85,11 @@ function SunnahWitr({ d, day, today }) {
     <${ErrorNote} error=${error} /></${Card}>`;
 }
 
+const finishKhatm = (k, today) => db.update('khatms', k.id, old => old && { ...old, finishedOn: today });
 function Pages({ all, day, today }) {
   const k = all.active && all.active.startDate <= day ? all.active : null, id = readId(day, k);
   const n = all.days.get(day)?.pages ?? 0, here = all.quran.find(l => l.id === id)?.pages ?? 0, p = k && khatm(k, all.quran, today);
-  const { go, error } = useWrites(), [upTo, setUpTo] = useState(false), [listen, setListen] = useState(false);
+  const { go, error } = useWrites(), [upTo, setUpTo] = useState(false), [listen, setListen] = useState(false), finish = useAction(() => finishKhatm(k, today));
   const add = x => go(db.update('quranLog', id, old => addPages(old, day, k, x, k ? here + p.left : Infinity)));
   // Pages may also have been logged that day before this khatm was started.
   const from = here ? id : all.quran.find(l => l.kind === 'read' && l.date === day && l.pages)?.id;
@@ -99,9 +100,10 @@ function Pages({ all, day, today }) {
       <button type="button" class="round main" aria-label="One page more" disabled=${k && !p.left} onClick=${() => add(1)}>+</button>
       ${k && html`<div class="bar"><div style=${{ width: `${p.percent}%` }}></div></div>`}</div>
     ${k && html`<p class="muted">Khatm: page ${p.done} of ${k.totalPages}${p.perDay ? `, ${p.perDay} a day to finish on time` : ''}</p>`}
+    ${k && !p.left && html`<p class="muted">You’ve reached the last page. Mark it finished to keep logging pages.</p><${Button} kind="main" busy=${finish.busy} onClick=${finish.run}>Mark this khatm finished</${Button}>`}
     ${heard.length > 0 && html`<p class="muted">Listened: ${heard.map(l => l.what).join(', ')}</p>`}
     <div class="pair">${k && day === today ? html`<${Button} onClick=${() => setUpTo(true)}>I’m on page…</${Button}>` : html`<a class="btn" href="#/deen/quran">${k ? 'Khatm' : 'Start a khatm'}</a>`}<${Button} onClick=${() => setListen(true)}>Log listening</${Button}></div>
-    <${ErrorNote} error=${error} />
+    <${ErrorNote} error=${error ?? finish.error} />
     ${upTo && html`<${UpToSheet} k=${k} id=${id} logs=${all.quran} today=${today} onClose=${() => setUpTo(false)} />`}
     ${listen && html`<${ListenSheet} day=${day} today=${today} onClose=${() => setListen(false)} />`}</${Card}>`;
 }
@@ -140,7 +142,7 @@ function MakeUp({ today }) {
 // ---- Quran page ----
 function Quran({ today }) {
   const all = useDeen(), [edit, setEdit] = useState(undefined), [listen, setListen] = useState(undefined), [many, setMany] = useState(20);
-  const finish = useAction(k => db.update('khatms', k.id, old => old && { ...old, finishedOn: today }));
+  const finish = useAction(k => finishKhatm(k, today));
   if (!all) return null;
   const k = all.active, p = k && khatm(k, all.quran, today), past = all.khatms.filter(x => x.finishedOn).sort((a, b) => b.finishedOn.localeCompare(a.finishedOn));
   const heard = all.quran.filter(l => l.kind === 'listen').sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));

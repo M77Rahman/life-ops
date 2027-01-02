@@ -12,8 +12,8 @@
 | 8 Money, CSV import | Live. Phone problems are reported as they're found |
 | 9 Life | Live. Phone problems are reported as they're found |
 | 10 Sunday review, trends | Built and tested. Waiting for the final phone check |
-| Audit fixes, batch 1 (0.11.0) | Every High and Medium finding, the Quran marks, and three faults found while testing. Built and tested, waiting for the merge |
-| Audit fixes, batch 2 | Every Low finding. Starts after batch 1 is merged |
+| Audit fixes, batch 1 (0.11.0) | Every High and Medium finding, the Quran marks, and three faults found while testing. Live |
+| Audit fixes, batch 2 (0.12.0) | Every Low finding, and net worth saved very quickly. Built and tested, waiting for the merge |
 
 ## Decisions
 - Plain JavaScript modules, Preact and htm, no build step: the files tested are the files served.
@@ -35,21 +35,21 @@
 - Hifz: a new-page day counts when the new page and the last 7 are recited; older pages are optional. On a revision day (Sunday, after a poor last page, after 2+ days off, in Umrah) the whole list counts. Strong moves up 3, 7, 14, 30 only when the page was due. Okay and weak start the steps again. A missed day is one with nothing recited. A page known before the app ranks between okay and strong until it's recited.
 - Page numbers are only ever typed by the user. Pages with results can't be removed by shortening a para.
 - Dhikr scores one point per finished set; the two any-time counters are a point each.
-- A make-up fast points at the missed day it covers, so what's owed is worked out.
+- A make-up fast points at the missed day it covers. One that points at none, or at a day that's no longer missed, covers the oldest missed day before it. So what's owed is worked out (`covers`).
 - Ramadan: taraweeh starts the night before the first fast. Khatm pages are the ones logged under Quran.
 - Umrah: light revision is the 5 weakest pages. The 40 days start the day after returning. Prayer times stay London's (`prayer.js` has no Makkah times), and the Umrah page says so.
 - Gym plan: `js/logic/gym-plan.js` is the user's plan, row by row. Don't add or change exercises or targets. It reaches the phone only when they tap "Add" or "Use the app's copy".
 - Gym queue: next is the session done least in this block. A finished one counts on the day it started. Sessions keep a copy of what they asked for, so plan edits never change them.
 - Gym weights: up 2.5 kg (or the next weight up, where the plan gives no step) when every working set hits the top of its range with at least 1 left, or the last goes to failure. Reps left is ignored on sets taken to failure. Three sessions without beating the best: take 10% off.
 - Deload (weeks 6 and 12) halves working sets, 3 becoming 2. Week 12 also has one clean set of 8 on bench, squat and pull-up. Deloads never count as "last time" for an increase.
-- Ramadan: short versions, 3 a week, weights held, block paused. Week 7 starts the day after and runs to the end of a full training week. Ramadan after week 7 carries on with the week it cut short.
+- Ramadan: short versions, 3 a week, weights held, block paused. Week 7 starts the day after and runs to the end of a full training week. Ramadan after week 7 carries on with the week it cut short, or the next one if that week was finished.
 - Calories: the target starts at maintenance - 500 and then only changes when a review is tapped. A review needs 14 days and at least 4 weights in each of the two 7-day averages. Ramadan shows maintenance and the next review is 2 weeks after it.
 - Body photos are shrunk to 1600 px JPEGs, kept in `photos`, and deleted only when nothing else uses them.
-- The stretch is one tick (`stretch`) shared by Body, Today and the night checklist. The running timer and rest timer live in `meta`, so they survive closing the app. No sound: iOS won't play one in the background.
+- The stretch is one tick (`stretch`) shared by Body, Today and the night checklist. The running timer and rest timer live in `meta`, so they survive closing the app. No sound: iOS won't play one in the background. The stretch ticks itself when the time is up. More than 5 minutes after that it asks instead.
 - Snack tick reads "no unplanned snacks". Vitamin D shows from October to March.
 - Wake-up: a template's "must be up by" wins over sunrise. On late Isha nights the checklist and sleep time both move later with Isha.
 - Habit runs count days done. One miss doesn't end a run; two in a row do. "Holds for 2 weeks" = 12 of the last 14 days done, never two misses in a row. That saves `heldOn` on the habit, which keeps its extra place open for good.
-- Clean days count finished days only. Only an urge that ended in "I gave in" is a slip, and it must name a habit if there are any to name. Best and total survive it. Quit habits count from the quit date.
+- Clean days count finished days only. Only an urge that ended in "I gave in" is a slip, and it must name a habit if there are any to name. Best and total survive it. Quit habits count from the quit date. A stopped one keeps the days it was off (`off`), so past reviews still count the days it was on. One stopped before 0.12.0 uses the day it last changed.
 - Promises kept = ticks over the last 7 finished days, core and started new habits (`promises` in `js/logic/habits.js`, for the Sunday review).
 - Pillar ratings are written only by the rating form in `js/sections/pillars.js`, always with evidence. A test fails if anything else touches that store. A new month starts blank. Discipline shows the month's promises kept (`promisesIn`) next to the form, never as a rating.
 - Which month to rate: the last 3 days of a month, or the first 14 days of the next if it was missed. With no ratings at all it's the same in the first 14 days, then the current month. Any month can be rated by hand.
@@ -57,16 +57,16 @@
 - Deen knowledge sessions don't count towards the 30 minutes of learning.
 - A decision's follow-up day is worked out (date + 30), never stored. Learning, decisions, follow-ups, setbacks and struggles also write a journal note with a fixed id.
 - Passcode in Mind: ratings, decisions, setbacks and earlier entries. "I'm struggling" and its call buttons are never locked, but hide anything already written until unlocked.
-- Weekly traits: 14 hadith texts in `js/logic/texts.js`, the same word for word in two published copies, numbers confirmed on sunnah.com by web search. The "idea" lines are ours, and so is the lead-in on Humble (`lead`), which the screen marks as the app's own words. They rotate every Monday; a chosen one is saved in `weeklyFocus` as `monday|trait` (the Sunnah list uses the plain date).
+- Weekly traits: 14 hadith texts in `js/logic/texts.js`, the same word for word in two published copies, numbers confirmed on sunnah.com by web search. The "idea" lines are ours, and so is the lead-in on Humble (`lead`), which the screen marks as the app's own words. They rotate every Monday; a chosen one is saved in `weeklyFocus` as `monday|trait` (the Sunnah list uses the plain date). `note` is for the trait chosen now, `notes` keeps the others' notes for that week.
 - Money: `transactions` is the one list everything reads. Out is negative. Kinds: spend (money in of this kind is a refund), income, transfer, car, ignored. Transfers and car money are never spending or income.
 - Bank files: the layout is remembered per bank and per set of column names (`csvLayouts`), names only, never a line from the file. Duplicates are counted, not just looked up, by the bank's own date, amount and text (`from`), so edits don't bring a line back and two identical lines on one day both stay. Deleting a bank line marks it ignored. The plan is worked out again inside the save, so a double tap adds nothing twice.
 - A bank line joins a spend added by hand if the amount is the same and it's up to 5 days after (or 1 before). Opposite amounts in two own accounts within 3 days pair by themselves only if one line has a transfer word and only one name fits. Otherwise both keep counting and Sort asks "Possible transfer": yes pairs them (`pairOnly`, so the name isn't learnt), no is kept in `notPair`. When a pair is broken, a side that was only a transfer because of it counts again and goes back to Sort. Lines not sorted yet count as spending or income until they are.
 - A file with savings or pocket lines in it (`product`): those lines are moves of the user's own money, so they're transfers, except interest and a payment straight from a pocket. The closing balance comes from the main account's lines only. Choosing an old file again changes lines 0.10.0 brought in wrongly, but never one the user sorted.
 - An import remembers the balance it replaced, and undoing it puts that back unless it was changed since. Imports from before 0.11.0 didn't, so the app asks the user to check the balance.
-- A bill whose first date has passed asks whether to start from the next one or keep the late ones.
+- A bill whose first date has passed asks whether to start from the next one or keep the late ones. Moving the date past ones not paid yet asks too. "Nothing to pay this time" can be put back.
 - Deleting a car sends its bank lines back to Sort. Ones left behind by 0.10.0 are put right when the app opens (`freeLines`).
 - Dates in bank files are day first. 04/25 is refused, never swapped. More than 2 decimals round to the nearest penny, halves away from zero.
-- Saved (against the target) = pots, investments, things owned and unsold cars at what the user paid, less what partners put in. Not bank accounts, not debts. Net worth takes off debts and car shares owed.
+- Saved (against the target) = pots, investments, things owned and unsold cars at what the user paid, less what partners put in. Not bank accounts, not debts. Net worth takes off debts and car shares owed. Saving it adds up what's on the phone inside the save (`totalsNow`), never what the screen shows.
 - A budget lasts until changed, from that month on. Bills on the 31st use the last day of short months.
 - Zakat: the user ticks what counts; only accounts and savings start ticked. Always shown as an estimate to confirm with a scholar. A nisab older than 30 days is flagged.
 - Money on Today is a link and counts only, never a name or amount, because Money is behind the passcode.
@@ -89,23 +89,28 @@
 - Screen Time: the first 7 days from the first log are the baseline. The target drops 30 minutes at week 2, then every 2 weeks, until under 2 hours.
 - Sleep is kept under the day you wake, as real moments, so clock changes give real hours. A second tap never moves a logged time.
 - Using a template copies its blocks and wake times into the day, so editing a template never changes a planned day.
-- A downloaded backup counts only after you confirm the file is there. A finished share sheet counts at once.
+- A downloaded backup counts only after you confirm the file is there. A finished share sheet counts at once. An update waits while a backup is made but not saved. The "I can't open your data" screen uses the same steps (`Made` in `js/sections/backup.js`).
+- A finished task stays finished when its date changes. A dropped one comes back.
+- A dhikr count that's open when the day changes is finished on its own day, unless nothing was tapped for 30 minutes.
+- iPhone reminders: a page in Settings lists what to set in Apple's Reminders app. Times are suggestions, except 22:15 for the night checklist, which is in the SPEC.
 - Top 3 = pinned, then priority. Finished ones stay in place for the day.
 - Weekly targets run Monday to Sunday. Each week keeps the goal it had.
 - Time blocks starting before 03:00 belong to the night before. Editing a day never changes its template.
 
 ## Notes for the next session
 - Saving as you type: `useAutosave` for records, `useDraft` for forms. After a save, use `draft.clear()` if the form closes and `draft.again()` if it stays on screen. Both write through `db.putNow`, which keeps a copy in localStorage if the page closes first. Don't start a database write on `pagehide`: WebKit loses it, and it can block the next start.
+- Words kept in localStorage carry the database version they're from (none means 1), and `recover()` runs them through the migrations. Ones a step can't take stay where they are.
 - Quick taps: use `db.update(store, id, fn)`, never a read then a put. For several stores at once, `db.change` inside `db.tx`. Very fast counters use `db.putNow`.
 - Extras add to `score()` in `js/logic/deen.js`, never to `complete()`.
 - Arabic texts: `js/logic/texts.js`, cut by script from published copies (Quran: Madinah mushaf text on quran.com, with each softened tanween as its own character, checked word by word against the King Fahd Complex text, because the app's font draws quran.com's small meem as a real one; hadith: two copies of the sunnah.com text compared, vowels included). Abu Dawud 1905 is used for the Safa dhikr because one copy of Muslim 1218 has a wrong vowel.
-- Source links: ayat matched quran.com letter for letter. sunnah.com blocks automated visits, so its pages were confirmed by web search (title, number and wording). Muslim pages need their letter (596a, 35b).
+- Source links: ayat matched quran.com letter for letter. sunnah.com blocks automated visits, so its pages were confirmed by web search (title, number and wording). Muslim pages need their letter (596a, 35b). The miqat step in Umrah uses Abu Dawud 1778 (raise the talbiyah for Hajj or Umrah at Dhul Hulayfah) and Bukhari 1524.
 - The Help page's iPhone Shortcuts steps couldn't be tried here. Correct them if the phone check finds different wording.
 - The `habitChanges` and `boredomMenu` stores are unused: runs are worked out from ticks, and the menu is a setting.
 - Other sections add to the journal through `notes` records `{ date, section, text }`. The journal page shows and searches them.
 - The CSV layouts in the tests are guesses at common ones. The user matches the columns on first import, so nothing in the app depends on a bank's exact names.
 - The Umm al-Qura table came from the hijridate package and was compared with it (648 months) and with the browser's calendar for 1446 to 1449. The three source links in Life couldn't be opened from here: they were found and read only through web search.
 - The `giving` store is unused: family giving is spending in the `family` category with a `person`.
-- `tests/browser/upgrade.test.mjs` updates from the real 0.10.0, read from git, so it needs the full history (`git fetch --unshallow`).
+- `tests/browser/upgrade.test.mjs` updates from the real 0.10.0 and 0.11.0, read from git, so it needs the full history (`git fetch --unshallow`).
+- GitHub runs the privacy check and every test on each pull request (`.github/workflows/checks.yml`). It can't know the private words, so the hooks still matter. The privacy check also refuses a commit whose author or committer has a real email address. Old commits are never rewritten.
 - WebKit keeps a page's files in memory while the server says they're good for, 10 minutes on GitHub Pages. An update soon after the last one then mixed old and new files and left the app blank. From 0.11.0 the service worker's copies say `no-cache`, which stops it.
 - WebKit findings, both handled in `js/core/db.js`: anything left unfinished by a closing page can block the next page's storage (so `leave()` cancels it), and a rolled-back index can't be added again.

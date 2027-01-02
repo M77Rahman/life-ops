@@ -19,6 +19,24 @@ test('both engines', { concurrency: 2 }, top => Promise.all(ENGINES.map(engine =
   };
   const it = (name, fn) => t.test(name, async () => { await fresh(); await fn(); });
 
+  await it('1.13 words kept by an older version go back in the new shape after a database upgrade', async () => {
+    const r = await d.run(async () => {
+      // Made up: version 2 renames a field and moves what's typed in `side` to a store of its own.
+      const M1 = [{ to: 1, create: { things: ['date'], other: [], meta: [] } }], M2 = [...M1, { to: 2, create: { sides: [] }, touches: ['things', 'sides', 'other'], up: ({ things, sides, other }) => ({
+        things: things.map(({ old, side, ...r }) => ({ ...r, name: old })), sides: [...sides, ...things.filter(t => t.side).map(t => ({ id: `side|${t.id}`, side: t.side, updatedAt: t.updatedAt }))], other: other.length ? other : [{ id: 'start', name: 'made by the step' }] }) }];
+      const one = new app.Database('mig', M1); await one.open(); await one.put('other', { id: 'start', name: 'yours' }); await one.put('things', { id: 'a', date: '2030-01-01', old: 'saved' });
+      // The last words typed never reached the database: the page closed first.
+      one.tx = async () => { throw new Error('closing'); }; await one.putNow('things', { id: 'a', date: '2030-01-01', old: 'typed last', side: 'fake side' }).catch(() => {}); one.keepUnsaved(); one.close();
+      localStorage.setItem('mig.unsaved.things.b', JSON.stringify({ store: 'things', record: { id: 'b', date: '2030-01-02', old: 'kept by 0.11.0', updatedAt: '2999-01-01T00:00:00Z' } })); // no version on it
+      const two = new app.Database('mig', M2); await two.open(); await two.recover(); const strip = l => l.map(({ createdAt, updatedAt, ...r }) => r);
+      const out = { things: strip(await two.all('things')), sides: strip(await two.all('sides')), other: strip(await two.all('other')), left: Object.keys(localStorage).filter(k => k.startsWith('mig.')) };
+      // A step that can't cope with it: the words stay kept, and the app still opens.
+      localStorage.setItem('mig.unsaved.things.c', JSON.stringify({ v: 2, store: 'things', record: { id: 'c', date: '2030-01-03', name: 'odd', updatedAt: '2999-01-01T00:00:00Z' } })); two.close();
+      const real = console.error; console.error = () => {}; const three = new app.Database('mig', [...M2, { to: 3, touches: ['things'], up: ({ things }) => { if (things.some(t => t.name === 'odd')) throw new Error('fake'); return { things }; } }]); await three.open(); await three.recover(); console.error = real;
+      out.after = (await three.count('things')); out.stays = Object.keys(localStorage).filter(k => k.startsWith('mig.')); three.close(); localStorage.clear(); return out;
+    });
+    assert.deepEqual(r, { things: [{ id: 'a', date: '2030-01-01', name: 'typed last' }, { id: 'b', date: '2030-01-02', name: 'kept by 0.11.0' }], sides: [{ id: 'side|a', side: 'fake side' }], other: [{ id: 'start', name: 'yours' }], left: [], after: 2, stays: ['mig.unsaved.things.c'] });
+  });
   await it('words kept from a closing page are put back once, and never over anything newer', async () => {
     const r = await d.run(async () => {
       const { db } = app, key = id => `m77-life-ops.unsaved.journal.${id}`, out = {};
